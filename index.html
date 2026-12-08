@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bedwright — Workshop Job Card</title>
+<style>
+  :root {
+    --bg: #f7f4ef;
+    --ink: #1a1612;
+    --brass: #b08d57;
+    --paper: #ffffff;
+    --muted: #6b645c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 16px;
+    padding-bottom: 40px;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    margin: 0 0 4px;
+    letter-spacing: -0.3px;
+  }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+  .card {
+    background: var(--paper);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  select, input[type="number"], input[type="text"], textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #e5e0d8;
+    border-radius: 10px;
+    font-size: 16px;
+    background: #faf9f7;
+  }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .preview {
+    width: 100%;
+    max-height: 240px;
+    object-fit: contain;
+    background: #f0ece6;
+    border-radius: 12px;
+    margin-top: 8px;
+    display: none;
+  }
+  button {
+    width: 100%;
+    padding: 16px;
+    background: var(--ink);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 17px;
+    font-weight: 600;
+    margin-top: 8px;
+  }
+  button:active { opacity: 0.85; }
+  .note {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+    margin-top: 12px;
+  }
+  .material-grid, .design-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mat-btn, .design-card {
+    padding: 14px 10px;
+    border: 1.5px solid #e5e0d8;
+    border-radius: 12px;
+    background: #faf9f7;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mat-btn.active, .design-card.active {
+    border-color: var(--brass);
+    background: #f8f3ea;
+    color: var(--ink);
+  }
+  .design-card .icon { font-size: 28px; display: block; margin-bottom: 4px; }
+  .settings {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .settings > div { flex: 1; text-align: center; }
+  .settings .val { font-size: 20px; font-weight: 600; }
+  .settings .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .cat-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .cat-tab {
+    padding: 8px 14px;
+    border-radius: 20px;
+    background: #f0ece6;
+    font-size: 13px;
+    white-space: nowrap;
+    border: none;
+  }
+  .cat-tab.active { background: var(--ink); color: white; }
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .mode-tab {
+    flex: 1;
+    padding: 10px;
+    border-radius: 12px;
+    background: #f0ece6;
+    text-align: center;
+    font-weight: 500;
+  }
+  .mode-tab.active { background: var(--ink); color: white; }
+</style>
+</head>
+<body>
+
+<h1>Bedwright</h1>
+<p class="sub">One card for laser or 3D. Design, material, settings.</p>
+
+<div class="mode-tabs">
+  <div class="mode-tab active" id="laserMode" onclick="setMode('laser')">Laser (Acmer)</div>
+  <div class="mode-tab" id="printMode" onclick="setMode('print')">3D Print (Ember)</div>
+</div>
+
+<div id="laserSection">
+<div class="card">
+  <label>1. Pick a design</label>
+  <div class="cat-tabs" id="catTabs"></div>
+  <div class="design-grid" id="designs"></div>
+  <p class="note" id="designNote" style="display:none;"></p>
+</div>
+
+<div class="card">
+  <label>2. Customize (optional)</label>
+  <input type="file" id="photo" accept="image/*" style="margin-bottom:8px;">
+  <img id="preview" class="preview">
+  <input type="text" id="text" placeholder="Add name, initial, or custom text" style="margin-top:8px;">
+</div>
+
+<div class="card">
+  <label>3. Material</label>
+  <div class="material-grid" id="materials"></div>
+  <div class="settings" id="settingsDisplay"></div>
+</div>
+
+<div class="card">
+  <label>4. Size (mm)</label>
+  <div class="row">
+    <div><input type="number" id="width" value="50" min="10" max="120"></div>
+    <div><input type="number" id="height" value="50" min="10" max="120"></div>
+  </div>
+  <p class="note">Acmer S1 bed is 130 × 130 mm. Keep it under that.</p>
+</div>
+
+<button id="go">Generate G-code</button>
+
+<p class="note">
+  Generates GRBL .gcode with material settings. Transfer to computer with LaserGRBL or LightBurn, send over USB.<br>
+  Test on scrap. Wear laser glasses. Focus with the included block.
+</p>
+</div>
+
+<div id="printSection" style="display:none;">
+<div class="card">
+  <label>Ember 3D Print Job Card</label>
+  <p>Autodesk Ember is a DLP resin printer. It uses sliced .tar.gz files (PNG layers + settings JSON) via Print Studio or emberprinter.com.</p>
+  <p class="note">Full phone-to-printer slicing is not practical in a pure browser app tonight. Use this card to plan the job, then slice on a computer or upload STL to emberprinter.com if your machine is paired.</p>
+  <label>Model / Design name</label>
+  <input type="text" id="printName" placeholder="e.g. Keychain monogram" style="margin-bottom:8px;">
+  <label>Resin / Material</label>
+  <input type="text" id="printMaterial" placeholder="e.g. Ember resin, clear" style="margin-bottom:8px;">
+  <label>Layer thickness (µm)</label>
+  <input type="number" id="layer" value="50" min="25" max="100" style="margin-bottom:8px;">
+  <label>Notes</label>
+  <textarea id="printNotes" placeholder="Supports, orientation, burn-in layers..." rows="3"></textarea>
+  <button onclick="downloadPrintCard()">Download job card</button>
+  <p class="note">Recommended tonight: Open emberprinter.com on your phone or computer, upload an STL, slice, and send to the paired Ember if it's online. Or prepare a .tar.gz with PNG stack + settings JSON.</p>
+</div>
+</div>
+
+<script>
+function setMode(m) {
+  document.getElementById('laserMode').className = 'mode-tab' + (m==='laser'?' active':'');
+  document.getElementById('printMode').className = 'mode-tab' + (m==='print'?' active':'');
+  document.getElementById('laserSection').style.display = m==='laser' ? 'block' : 'none';
+  document.getElementById('printSection').style.display = m==='print' ? 'block' : 'none';
+}
+
+function downloadPrintCard() {
+  const name = document.getElementById('printName').value || 'Untitled';
+  const mat = document.getElementById('printMaterial').value || 'Default resin';
+  const layer = document.getElementById('layer').value || '50';
+  const notes = document.getElementById('printNotes').value || '';
+  const card = `Bedwright Ember Job Card\n=====================\nModel: ${name}\nMaterial: ${mat}\nLayer: ${layer} µm\nNotes: ${notes}\n\nNext: Slice STL in Print Studio or upload to emberprinter.com. Package as .tar.gz with settings JSON if using USB.`;
+  const blob = new Blob([card], {type:'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ember-job-${name.toLowerCase().replace(/ /g,'-')}.txt`;
+  a.click();
+}
+
+const materials = [
+  { name: "Plywood", power: 50, speed: 6000, note: "Light mark" },
+  { name: "Solid Wood", power: 60, speed: 4000, note: "Deeper burn" },
+  { name: "Bamboo", power: 60, speed: 3500, note: "" },
+  { name: "Leather", power: 50, speed: 6000, note: "Light" },
+  { name: "Paper / Card", power: 40, speed: 7000, note: "Fast" },
+  { name: "Acrylic (dark)", power: 70, speed: 3000, note: "Surface mark" },
+  { name: "Cork", power: 55, speed: 5000, note: "" },
+  { name: "Anodized Al", power: 80, speed: 2500, note: "Remove coating" }
+];
+
+const designs = [
+  { cat: "Monograms", name: "Circle Monogram", icon: "⭕", desc: "Initial in a circle with flourishes" },
+  { cat: "Monograms", name: "Split Monogram", icon: "✂️", desc: "Big letter with name band" },
+  { cat: "Monograms", name: "Laurel Wreath", icon: "🌿", desc: "Classic wreath monogram" },
+  { cat: "Monograms", name: "Script Initial", icon: "✍️", desc: "Elegant script letter" },
+  { cat: "Monograms", name: "Block Initial", icon: "🔤", desc: "Bold modern letter" },
+  { cat: "Keychains", name: "Name Tag", icon: "🏷️", desc: "Simple name keychain" },
+  { cat: "Keychains", name: "Initial Tag", icon: "🔠", desc: "Single letter keychain" },
+  { cat: "Keychains", name: "Heart Keychain", icon: "❤️", desc: "Heart shape with name" },
+  { cat: "Keychains", name: "Star Keychain", icon: "⭐", desc: "Star with initial" },
+  { cat: "Keychains", name: "Paw Print", icon: "🐾", desc: "Pet tag style" },
+  { cat: "Signs", name: "Welcome Sign", icon: "🏠", desc: "Family welcome sign" },
+  { cat: "Signs", name: "House Number", icon: "🔢", desc: "Address number plaque" },
+  { cat: "Signs", name: "Open/Closed", icon: "🚪", desc: "Flip sign style" },
+  { cat: "Signs", name: "Family Name", icon: "👨‍👩‍👧‍👦", desc: "Last name banner" },
+  { cat: "Signs", name: "Est. Date", icon: "📅", desc: "Established year sign" },
+  { cat: "Patterns", name: "Geometric Grid", icon: "▦", desc: "Modern line pattern" },
+  { cat: "Patterns", name: "Mandala", icon: "🌀", desc: "Circular mandala" },
+  { cat: "Patterns", name: "Chevron", icon: "📐", desc: "Chevron pattern" },
+  { cat: "Patterns", name: "Hexagon", icon: "⬡", desc: "Hex pattern" },
+  { cat: "Patterns", name: "Floral Border", icon: "🌸", desc: "Decorative border" },
+  { cat: "Icons", name: "Dog Silhouette", icon: "🐕", desc: "Simple dog outline" },
+  { cat: "Icons", name: "Cat Silhouette", icon: "🐈", desc: "Simple cat outline" },
+  { cat: "Icons", name: "Mountain", icon: "⛰️", desc: "Mountain range" },
+  { cat: "Icons", name: "Anchor", icon: "⚓", desc: "Nautical anchor" },
+  { cat: "Icons", name: "Compass", icon: "🧭", desc: "Compass rose" },
+  { cat: "Holiday", name: "Snowflake", icon: "❄️", desc: "Winter snowflake" },
+  { cat: "Holiday", name: "Heart", icon: "💖", desc: "Valentine heart" },
+  { cat: "Holiday", name: "Tree", icon: "🎄", desc: "Christmas tree" },
+  { cat: "Holiday", name: "Pumpkin", icon: "🎃", desc: "Fall pumpkin" },
+  { cat: "Holiday", name: "Star Ornament", icon: "🌟", desc: "Hanging star" },
+  { cat: "Personal", name: "Custom Photo", icon: "📷", desc: "Upload your own photo" },
+  { cat: "Personal", name: "Custom Text", icon: "📝", desc: "Just your text" },
+  { cat: "Personal", name: "QR Code", icon: "📱", desc: "Simple QR placeholder" },
+  { cat: "Personal", name: "Logo Frame", icon: "🖼️", desc: "Frame for a logo" }
+];
+
+const categories = ["All", ...new Set(designs.map(d => d.cat))];
+
+let selectedMaterial = materials[0];
+let selectedDesign = designs[0];
+let currentCat = "All";
+
+const matContainer = document.getElementById("materials");
+const settingsDisplay = document.getElementById("settingsDisplay");
+const designContainer = document.getElementById("designs");
+const catTabs = document.getElementById("catTabs");
+const designNote = document.getElementById("designNote");
+
+function renderCategories() {
+  catTabs.innerHTML = "";
+  categories.forEach(cat => {
+    const btn = document.createElement("button");
+    btn.className = "cat-tab" + (cat === currentCat ? " active" : "");
+    btn.textContent = cat;
+    btn.onclick = () => { currentCat = cat; renderCategories(); renderDesigns(); };
+    catTabs.appendChild(btn);
+  });
+}
+
+function renderDesigns() {
+  designContainer.innerHTML = "";
+  const filtered = currentCat === "All" ? designs : designs.filter(d => d.cat === currentCat);
+  filtered.forEach(d => {
+    const card = document.createElement("div");
+    card.className = "design-card" + (d === selectedDesign ? " active" : "");
+    card.innerHTML = `<span class="icon">${d.icon}</span>${d.name}`;
+    card.onclick = () => {
+      selectedDesign = d;
+      renderDesigns();
+      designNote.textContent = d.desc;
+      designNote.style.display = "block";
+      if (d.name.includes("Photo")) document.getElementById("photo").click();
+      if (d.name.includes("Text") || d.name.includes("Name") || d.name.includes("Initial") || d.name.includes("Monogram")) {
+        document.getElementById("text").focus();
+      }
+    };
+    designContainer.appendChild(card);
+  });
+}
+
+function renderMaterials() {
+  matContainer.innerHTML = "";
+  materials.forEach(m => {
+    const btn = document.createElement("div");
+    btn.className = "mat-btn" + (m === selectedMaterial ? " active" : "");
+    btn.textContent = m.name;
+    btn.onclick = () => { selectedMaterial = m; renderMaterials(); updateSettings(); };
+    matContainer.appendChild(btn);
+  });
+  updateSettings();
+}
+
+function updateSettings() {
+  settingsDisplay.innerHTML = `
+    <div><div class="val">${selectedMaterial.power}%</div><div class="lbl">Power</div></div>
+    <div><div class="val">${selectedMaterial.speed}</div><div class="lbl">Speed</div></div>
+    <div><div class="val">1</div><div class="lbl">Pass</div></div>
+  `;
+}
+
+renderCategories();
+renderDesigns();
+renderMaterials();
+
+document.getElementById("photo").onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = document.getElementById("preview");
+  img.src = URL.createObjectURL(file);
+  img.style.display = "block";
+};
+
+document.getElementById("go").onclick = () => {
+  const w = parseFloat(document.getElementById("width").value) || 50;
+  const h = parseFloat(document.getElementById("height").value) || 50;
+  const text = document.getElementById("text").value.trim();
+  const power = selectedMaterial.power;
+  const speed = selectedMaterial.speed;
+  const sValue = Math.round((power / 100) * 1000);
+
+  let gcode = `; Bedwright job card\n`;
+  gcode += `; Design: ${selectedDesign.name}\n`;
+  gcode += `; Material: ${selectedMaterial.name}\n`;
+  gcode += `; Power: ${power}%  Speed: ${speed} mm/min\n`;
+  gcode += `G21 ; mm\nG90 ; absolute\nM4 S0 ; laser mode, start off\n`;
+  gcode += `G0 X0 Y0 F${speed}\n`;
+
+  gcode += `; ${selectedDesign.desc}\n`;
+  if (selectedDesign.name.includes("Circle") || selectedDesign.name.includes("Mandala") || selectedDesign.name.includes("Snowflake")) {
+    gcode += `G0 X${w/2} Y${h/2 + Math.min(w,h)/3}\nM4 S${sValue}\n`;
+    for (let i = 0; i <= 36; i++) {
+      const ang = (i / 36) * 2 * Math.PI;
+      const x = w/2 + Math.cos(ang) * Math.min(w,h)/3;
+      const y = h/2 + Math.sin(ang) * Math.min(w,h)/3;
+      gcode += `G1 X${x.toFixed(2)} Y${y.toFixed(2)} F${speed}\n`;
+    }
+    gcode += `M5\n`;
+  } else if (selectedDesign.name.includes("Heart")) {
+    gcode += `G0 X${w/2} Y${h/2 + 10}\nM4 S${sValue}\n`;
+    gcode += `G1 X${w/2 - 15} Y${h/2} F${speed}\nG1 X${w/2} Y${h/2 - 15}\nG1 X${w/2 + 15} Y${h/2}\nG1 X${w/2} Y${h/2 + 10}\nM5\n`;
+  } else if (selectedDesign.name.includes("Star")) {
+    gcode += `G0 X${w/2} Y${h/2 + 15}\nM4 S${sValue}\n`;
+    gcode += `G1 X${w/2 - 5} Y${h/2 + 5} F${speed}\nG1 X${w/2 - 15} Y${h/2 + 5}\nG1 X${w/2 - 7} Y${h/2 - 5}\nG1 X${w/2 - 10} Y${h/2 - 15}\nG1 X${w/2} Y${h/2 - 8}\nG1 X${w/2 + 10} Y${h/2 - 15}\nG1 X${w/2 + 7} Y${h/2 - 5}\nG1 X${w/2 + 15} Y${h/2 + 5}\nG1 X${w/2 + 5} Y${h/2 + 5}\nG1 X${w/2} Y${h/2 + 15}\nM5\n`;
+  } else {
+    gcode += `G0 X2 Y2\nM4 S${Math.round(sValue*0.4)}\n`;
+    gcode += `G1 X${w-2} Y2 F${speed}\nG1 X${w-2} Y${h-2}\nG1 X2 Y${h-2}\nG1 X2 Y2\nM5\n`;
+    if (text) {
+      gcode += `; Text: ${text}\nG0 X5 Y${h/2}\nM4 S${sValue}\nG1 X${w-5} Y${h/2} F${speed}\nM5\n`;
+    }
+  }
+
+  if (text && !gcode.includes("Text:")) {
+    gcode += `; Custom text: ${text}\n`;
+  }
+
+  gcode += `M5\nG0 X0 Y0\n`;
+
+  const blob = new Blob([gcode], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `bedwright-${selectedDesign.name.toLowerCase().replace(/ /g,"-")}-${selectedMaterial.name.toLowerCase().replace(/ /g,"-")}.gcode`;
+  a.click();
+
+  alert(`G-code for "${selectedDesign.name}" downloaded. Transfer to a computer with LaserGRBL or LightBurn and send it to the Acmer.`);
+};
+</script>
+</body>
+</html>
