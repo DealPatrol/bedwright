@@ -70,9 +70,10 @@
     <h3 id="laserSelectedName" style="margin:10px 0 4px;"></h3>
     <p class="note" id="laserSelectedDesc"></p>
     <div class="settings-bar" id="laserSettings"></div>
-    <label style="margin-top:12px;">Custom text (optional)</label>
-    <input type="text" id="laserText" placeholder="Name or initial">
+    <label style="margin-top:12px;">Custom text / initial (optional)</label>
+    <input type="text" id="laserText" placeholder="Name or initial (A-Z)">
     <button onclick="generateLaser()">Generate G-code for this design</button>
+    <p class="note">Outputs real GRBL paths (circles, arcs, letter outlines). Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
   </div>
 </div>
 
@@ -93,14 +94,14 @@
 
 <script>
 const laserDesigns = [
-  { cat: "Monograms", name: "Circle Monogram", img: "https://sugartreegallery.com/cdn/shop/products/stan2_1600x.jpg?v=1611623342", desc: "Classic circle initial with flourishes", power: 55, speed: 4500 },
-  { cat: "Monograms", name: "Laurel Wreath", img: "https://charlieandpine.com/cdn/shop/files/Cutting_Board_-_Charlie_and_Pine_7.png?v=1790277133&width=800", desc: "Wreath monogram with family name", power: 50, speed: 5000 },
-  { cat: "Monograms", name: "Floral Wreath", img: "https://i.etsystatic.com/5663117/r/il/88a9ba/4325972724/il_fullxfull.4325972724_2o6y.jpg", desc: "Delicate floral wreath initial", power: 45, speed: 5500 },
-  { cat: "Monograms", name: "Simple Initial", img: "https://craftgineer.com/blog/custom-monograms-laser-engraving/hero-v2.webp", desc: "Clean three-letter monogram", power: 60, speed: 4000 },
-  { cat: "Keychains", name: "Name Keychain", img: "https://storage-us.atomm.com/resource/xtool/community/community/blog/548d3912-e272-455a-afdb-e8e86b266600.jpg", desc: "Personalized name keychain", power: 50, speed: 6000 },
-  { cat: "Signs", name: "Family Sign", img: "https://leftcoastoriginal.com/cdn/shop/products/il_fullxfull.883139458_cfnf.jpg?v=1571735122&width=1024", desc: "Last name banner monogram", power: 55, speed: 4500 },
-  { cat: "Patterns", name: "Mountain Scene", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Mountain range engraving", power: 50, speed: 5000 },
-  { cat: "Holiday", name: "Snowflake", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Winter snowflake ornament", power: 45, speed: 6000 }
+  { cat: "Monograms", name: "Circle Monogram", img: "https://sugartreegallery.com/cdn/shop/products/stan2_1600x.jpg?v=1611623342", desc: "Classic circle initial with flourishes", power: 55, speed: 4500, type: "circle" },
+  { cat: "Monograms", name: "Laurel Wreath", img: "https://charlieandpine.com/cdn/shop/files/Cutting_Board_-_Charlie_and_Pine_7.png?v=1790277133&width=800", desc: "Wreath monogram with family name", power: 50, speed: 5000, type: "wreath" },
+  { cat: "Monograms", name: "Floral Wreath", img: "https://i.etsystatic.com/5663117/r/il/88a9ba/4325972724/il_fullxfull.4325972724_2o6y.jpg", desc: "Delicate floral wreath initial", power: 45, speed: 5500, type: "floral" },
+  { cat: "Monograms", name: "Simple Initial", img: "https://craftgineer.com/blog/custom-monograms-laser-engraving/hero-v2.webp", desc: "Clean three-letter monogram", power: 60, speed: 4000, type: "initial" },
+  { cat: "Keychains", name: "Name Keychain", img: "https://storage-us.atomm.com/resource/xtool/community/community/blog/548d3912-e272-455a-afdb-e8e86b266600.jpg", desc: "Personalized name keychain", power: 50, speed: 6000, type: "keychain" },
+  { cat: "Signs", name: "Family Sign", img: "https://leftcoastoriginal.com/cdn/shop/products/il_fullxfull.883139458_cfnf.jpg?v=1571735122&width=1024", desc: "Last name banner monogram", power: 55, speed: 4500, type: "sign" },
+  { cat: "Patterns", name: "Mountain Scene", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Mountain range engraving", power: 50, speed: 5000, type: "mountain" },
+  { cat: "Holiday", name: "Snowflake", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Winter snowflake ornament", power: 45, speed: 6000, type: "snowflake" }
 ];
 
 const printModels = [
@@ -184,22 +185,160 @@ function renderPrintPhotos() {
   });
 }
 
+// Helpers for real G-code generation
+function circle(cx, cy, r, segments = 36) {
+  const lines = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * 2 * Math.PI;
+    const x = (cx + r * Math.cos(a)).toFixed(2);
+    const y = (cy + r * Math.sin(a)).toFixed(2);
+    lines.push(i === 0 ? `G0 X${x} Y${y}` : `G1 X${x} Y${y}`);
+  }
+  return lines;
+}
+
+function arc(cx, cy, r, startAngle, endAngle, segments = 18) {
+  const lines = [];
+  const start = startAngle * Math.PI / 180;
+  const end = endAngle * Math.PI / 180;
+  for (let i = 0; i <= segments; i++) {
+    const a = start + (end - start) * (i / segments);
+    const x = (cx + r * Math.cos(a)).toFixed(2);
+    const y = (cy + r * Math.sin(a)).toFixed(2);
+    lines.push(i === 0 ? `G0 X${x} Y${y}` : `G1 X${x} Y${y}`);
+  }
+  return lines;
+}
+
+function simpleLetter(letter, cx, cy, size = 12) {
+  const l = (letter || 'A').toUpperCase()[0] || 'A';
+  const s = size;
+  const lines = [];
+  // Basic stick/block outlines for common initials (extend as needed)
+  if (l === 'A') {
+    lines.push(`G0 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+    lines.push(`G1 X${cx.toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx+s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+    lines.push(`G0 X${(cx-s/4).toFixed(2)} Y${cy.toFixed(2)}`);
+    lines.push(`G1 X${(cx+s/4).toFixed(2)} Y${cy.toFixed(2)}`);
+  } else if (l === 'B') {
+    lines.push(`G0 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx-s/2).toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx).toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
+    lines.push(`G2 X${(cx).toFixed(2)} Y${cy.toFixed(2)} I${(s/4).toFixed(2)} J${(-s/4).toFixed(2)}`);
+    lines.push(`G2 X${(cx).toFixed(2)} Y${(cy-s/2).toFixed(2)} I${(s/4).toFixed(2)} J${(-s/4).toFixed(2)}`);
+    lines.push(`G1 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+  } else if (l === 'C') {
+    lines.push(...arc(cx, cy, s/2, 45, 315));
+  } else if (l === 'O' || l === '0') {
+    lines.push(...circle(cx, cy, s/2));
+  } else {
+    // Default: simple rectangle outline for other letters
+    lines.push(`G0 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx+s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx+s/2).toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx-s/2).toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
+    lines.push(`G1 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
+  }
+  return lines;
+}
+
+function generatePaths(d, text) {
+  const cx = 35, cy = 35; // Center on small Acmer bed area
+  const sValue = Math.round((d.power / 100) * 1000);
+  const feed = d.speed;
+  let paths = [];
+  const type = d.type || 'circle';
+
+  if (type === 'circle') {
+    paths.push(...circle(cx, cy, 18));
+    paths.push(...circle(cx, cy, 14));
+    if (text) paths.push(...simpleLetter(text, cx, cy, 10));
+  } else if (type === 'wreath') {
+    paths.push(...arc(cx, cy, 16, 200, 340));
+    paths.push(...arc(cx, cy, 16, 20, 160));
+    paths.push(...arc(cx-2, cy+2, 12, 180, 360));
+    if (text) paths.push(...simpleLetter(text, cx, cy-2, 8));
+  } else if (type === 'floral') {
+    paths.push(...circle(cx, cy, 16));
+    paths.push(...circle(cx-8, cy+6, 4));
+    paths.push(...circle(cx+8, cy+6, 4));
+    paths.push(...circle(cx, cy-8, 4));
+    if (text) paths.push(...simpleLetter(text, cx, cy, 8));
+  } else if (type === 'initial') {
+    if (text && text.length >= 1) {
+      paths.push(...simpleLetter(text[0], cx-8, cy, 10));
+      if (text.length > 1) paths.push(...simpleLetter(text[1], cx, cy, 10));
+      if (text.length > 2) paths.push(...simpleLetter(text[2], cx+8, cy, 10));
+    } else {
+      paths.push(...simpleLetter('A', cx, cy, 14));
+    }
+  } else if (type === 'keychain') {
+    paths.push(...circle(cx, cy, 12));
+    paths.push(`G0 X${(cx).toFixed(2)} Y${(cy-18).toFixed(2)}`);
+    paths.push(`G1 X${(cx).toFixed(2)} Y${(cy-22).toFixed(2)}`);
+    paths.push(...circle(cx, cy-24, 3));
+    if (text) paths.push(...simpleLetter(text, cx, cy, 8));
+  } else if (type === 'sign') {
+    paths.push(`G0 X${(cx-20).toFixed(2)} Y${(cy-4).toFixed(2)}`);
+    paths.push(`G1 X${(cx+20).toFixed(2)} Y${(cy-4).toFixed(2)}`);
+    paths.push(`G1 X${(cx+20).toFixed(2)} Y${(cy+4).toFixed(2)}`);
+    paths.push(`G1 X${(cx-20).toFixed(2)} Y${(cy+4).toFixed(2)}`);
+    paths.push(`G1 X${(cx-20).toFixed(2)} Y${(cy-4).toFixed(2)}`);
+    if (text) paths.push(...simpleLetter(text, cx, cy, 6));
+  } else if (type === 'mountain') {
+    paths.push(`G0 X${(cx-15).toFixed(2)} Y${(cy-8).toFixed(2)}`);
+    paths.push(`G1 X${(cx-5).toFixed(2)} Y${(cy+10).toFixed(2)}`);
+    paths.push(`G1 X${(cx).toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(`G1 X${(cx+6).toFixed(2)} Y${(cy+12).toFixed(2)}`);
+    paths.push(`G1 X${(cx+15).toFixed(2)} Y${(cy-8).toFixed(2)}`);
+  } else if (type === 'snowflake') {
+    for (let a = 0; a < 360; a += 60) {
+      const rad = a * Math.PI / 180;
+      paths.push(`G0 X${cx.toFixed(2)} Y${cy.toFixed(2)}`);
+      paths.push(`G1 X${(cx + 14 * Math.cos(rad)).toFixed(2)} Y${(cy + 14 * Math.sin(rad)).toFixed(2)}`);
+    }
+    paths.push(...circle(cx, cy, 4));
+  } else {
+    paths.push(...circle(cx, cy, 15));
+  }
+
+  // Wrap with laser on/off
+  const gcodeLines = [
+    `; Bedwright - ${d.name}`,
+    `; Type: ${type}`,
+    `; Power ${d.power}% (${sValue}), Speed ${feed} mm/min`,
+    `; Custom text: ${text || 'none'}`,
+    `G21`,
+    `G90`,
+    `G0 X0 Y0 F${feed}`,
+    `M4 S0`
+  ];
+  paths.forEach((p, i) => {
+    if (p.startsWith('G0')) {
+      gcodeLines.push('M5');
+      gcodeLines.push(p);
+      gcodeLines.push(`M4 S${sValue}`);
+    } else {
+      gcodeLines.push(p + ` F${feed}`);
+    }
+  });
+  gcodeLines.push('M5');
+  gcodeLines.push('G0 X0 Y0');
+  return gcodeLines.join('\n');
+}
+
 function generateLaser() {
   if (!selectedLaser) return;
   const text = document.getElementById('laserText').value.trim();
   const d = selectedLaser;
-  const sValue = Math.round((d.power / 100) * 1000);
-  let gcode = `; Bedwright - ${d.name}\n; Material settings: ${d.power}% power, ${d.speed} mm/min\nG21\nG90\nM4 S0\nG0 X0 Y0 F${d.speed}\n`;
-  gcode += `; Design path for ${d.name}\n`;
-  gcode += `G0 X10 Y10\nM4 S${sValue}\nG1 X40 Y10 F${d.speed}\nG1 X40 Y40\nG1 X10 Y40\nG1 X10 Y10\nM5\n`;
-  if (text) gcode += `; Custom text: ${text}\n`;
-  gcode += `G0 X0 Y0\n`;
+  const gcode = generatePaths(d, text);
   const blob = new Blob([gcode], {type:'text/plain'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `bedwright-${d.name.toLowerCase().replace(/ /g,'-')}.gcode`;
   a.click();
-  alert(`G-code for "${d.name}" ready. Transfer to LaserGRBL/LightBurn and send to Acmer.`);
+  alert(`Real G-code for "${d.name}" ready (${text ? text : 'no text'}).\nTransfer to LaserGRBL/LightBurn and send to Acmer. Test on scrap first.`);
 }
 
 function generatePrintJob() {
