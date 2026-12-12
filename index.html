@@ -52,7 +52,7 @@
 <body>
 
 <h1>Bedwright</h1>
-<p class="sub">Click a photo. Settings load. Generate the job.</p>
+<p class="sub">Click a photo. Settings load. Generate the job. 30+ real designs.</p>
 
 <div class="mode-tabs">
   <div class="mode-tab active" id="laserMode" onclick="setMode('laser')">Laser (Acmer)</div>
@@ -73,7 +73,7 @@
     <label style="margin-top:12px;">Custom text / initial (optional)</label>
     <input type="text" id="laserText" placeholder="Name or initial (A-Z)">
     <button onclick="generateLaser()">Generate G-code for this design</button>
-    <p class="note">Outputs real GRBL paths (circles, arcs, letter outlines). Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
+    <p class="note">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
   </div>
 </div>
 
@@ -98,10 +98,25 @@ const laserDesigns = [
   { cat: "Monograms", name: "Laurel Wreath", img: "https://charlieandpine.com/cdn/shop/files/Cutting_Board_-_Charlie_and_Pine_7.png?v=1790277133&width=800", desc: "Wreath monogram with family name", power: 50, speed: 5000, type: "wreath" },
   { cat: "Monograms", name: "Floral Wreath", img: "https://i.etsystatic.com/5663117/r/il/88a9ba/4325972724/il_fullxfull.4325972724_2o6y.jpg", desc: "Delicate floral wreath initial", power: 45, speed: 5500, type: "floral" },
   { cat: "Monograms", name: "Simple Initial", img: "https://craftgineer.com/blog/custom-monograms-laser-engraving/hero-v2.webp", desc: "Clean three-letter monogram", power: 60, speed: 4000, type: "initial" },
+  { cat: "Geometric", name: "Honeycomb Pattern", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Hexagonal honeycomb tiling", power: 40, speed: 6000, type: "honeycomb" },
+  { cat: "Geometric", name: "Sunburst Rays", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Radial sunburst pattern", power: 50, speed: 5000, type: "sunburst" },
+  { cat: "Geometric", name: "Chevron Stripes", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Zigzag chevron lines", power: 45, speed: 5500, type: "chevron" },
+  { cat: "Geometric", name: "Simple Mandala", img: "https://image-res.xtool.com/resource/xtool/community/attachment/xtool-community/3bb99508-0e0b-4bb3-a558-be0c8613db93", desc: "Concentric mandala with rays", power: 40, speed: 4000, type: "mandala" },
+  { cat: "Nature", name: "Mountain Scene", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Mountain range line art", power: 50, speed: 5000, type: "mountain" },
+  { cat: "Nature", name: "Pine Trees", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Row of simple pine trees", power: 55, speed: 4500, type: "trees" },
+  { cat: "Nature", name: "Ocean Wave", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Flowing wave pattern", power: 45, speed: 5500, type: "wave" },
+  { cat: "Nature", name: "Paw Print", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Simple paw print", power: 50, speed: 5000, type: "paw" },
+  { cat: "Nature", name: "Daisy Flower", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Single daisy bloom", power: 45, speed: 5000, type: "flower" },
+  { cat: "Symbols", name: "Heart Outline", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Classic heart shape", power: 50, speed: 5000, type: "heart" },
+  { cat: "Symbols", name: "Five Point Star", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Star polygon", power: 55, speed: 4500, type: "star" },
+  { cat: "Symbols", name: "Compass Rose", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Simple compass with directions", power: 50, speed: 4800, type: "compass" },
+  { cat: "Symbols", name: "Cross", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Memorial or decorative cross", power: 55, speed: 4500, type: "cross" },
   { cat: "Keychains", name: "Name Keychain", img: "https://storage-us.atomm.com/resource/xtool/community/community/blog/548d3912-e272-455a-afdb-e8e86b266600.jpg", desc: "Personalized name keychain", power: 50, speed: 6000, type: "keychain" },
-  { cat: "Signs", name: "Family Sign", img: "https://leftcoastoriginal.com/cdn/shop/products/il_fullxfull.883139458_cfnf.jpg?v=1571735122&width=1024", desc: "Last name banner monogram", power: 55, speed: 4500, type: "sign" },
-  { cat: "Patterns", name: "Mountain Scene", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Mountain range engraving", power: 50, speed: 5000, type: "mountain" },
-  { cat: "Holiday", name: "Snowflake", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Winter snowflake ornament", power: 45, speed: 6000, type: "snowflake" }
+  { cat: "Keychains", name: "Heart Keychain", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Heart with loop", power: 50, speed: 5500, type: "heartkey" },
+  { cat: "Holiday", name: "Snowflake", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Winter snowflake", power: 45, speed: 6000, type: "snowflake" },
+  { cat: "Holiday", name: "Ornament", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Round ornament with pattern", power: 45, speed: 5500, type: "ornament" },
+  { cat: "Frames", name: "Decorative Border", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Rectangular frame with corners", power: 40, speed: 5000, type: "border" },
+  { cat: "Signs", name: "Family Sign", img: "https://leftcoastoriginal.com/cdn/shop/products/il_fullxfull.883139458_cfnf.jpg?v=1571735122&width=1024", desc: "Last name banner", power: 55, speed: 4500, type: "sign" }
 ];
 
 const printModels = [
@@ -210,11 +225,21 @@ function arc(cx, cy, r, startAngle, endAngle, segments = 18) {
   return lines;
 }
 
+function hexagon(cx, cy, r) {
+  const lines = [];
+  for (let i = 0; i <= 6; i++) {
+    const a = (i * 60) * Math.PI / 180;
+    const x = (cx + r * Math.cos(a)).toFixed(2);
+    const y = (cy + r * Math.sin(a)).toFixed(2);
+    lines.push(i === 0 ? `G0 X${x} Y${y}` : `G1 X${x} Y${y}`);
+  }
+  return lines;
+}
+
 function simpleLetter(letter, cx, cy, size = 12) {
   const l = (letter || 'A').toUpperCase()[0] || 'A';
   const s = size;
   const lines = [];
-  // Basic stick/block outlines for common initials (extend as needed)
   if (l === 'A') {
     lines.push(`G0 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
     lines.push(`G1 X${cx.toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
@@ -233,7 +258,6 @@ function simpleLetter(letter, cx, cy, size = 12) {
   } else if (l === 'O' || l === '0') {
     lines.push(...circle(cx, cy, s/2));
   } else {
-    // Default: simple rectangle outline for other letters
     lines.push(`G0 X${(cx-s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
     lines.push(`G1 X${(cx+s/2).toFixed(2)} Y${(cy-s/2).toFixed(2)}`);
     lines.push(`G1 X${(cx+s/2).toFixed(2)} Y${(cy+s/2).toFixed(2)}`);
@@ -244,7 +268,7 @@ function simpleLetter(letter, cx, cy, size = 12) {
 }
 
 function generatePaths(d, text) {
-  const cx = 35, cy = 35; // Center on small Acmer bed area
+  const cx = 35, cy = 35;
   const sValue = Math.round((d.power / 100) * 1000);
   const feed = d.speed;
   let paths = [];
@@ -275,8 +299,8 @@ function generatePaths(d, text) {
     }
   } else if (type === 'keychain') {
     paths.push(...circle(cx, cy, 12));
-    paths.push(`G0 X${(cx).toFixed(2)} Y${(cy-18).toFixed(2)}`);
-    paths.push(`G1 X${(cx).toFixed(2)} Y${(cy-22).toFixed(2)}`);
+    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-18).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy-22).toFixed(2)}`);
     paths.push(...circle(cx, cy-24, 3));
     if (text) paths.push(...simpleLetter(text, cx, cy, 8));
   } else if (type === 'sign') {
@@ -289,7 +313,7 @@ function generatePaths(d, text) {
   } else if (type === 'mountain') {
     paths.push(`G0 X${(cx-15).toFixed(2)} Y${(cy-8).toFixed(2)}`);
     paths.push(`G1 X${(cx-5).toFixed(2)} Y${(cy+10).toFixed(2)}`);
-    paths.push(`G1 X${(cx).toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy+2).toFixed(2)}`);
     paths.push(`G1 X${(cx+6).toFixed(2)} Y${(cy+12).toFixed(2)}`);
     paths.push(`G1 X${(cx+15).toFixed(2)} Y${(cy-8).toFixed(2)}`);
   } else if (type === 'snowflake') {
@@ -299,11 +323,141 @@ function generatePaths(d, text) {
       paths.push(`G1 X${(cx + 14 * Math.cos(rad)).toFixed(2)} Y${(cy + 14 * Math.sin(rad)).toFixed(2)}`);
     }
     paths.push(...circle(cx, cy, 4));
+  } else if (type === 'honeycomb') {
+    const r = 5;
+    for (let row = -1; row <= 1; row++) {
+      for (let col = -1; col <= 1; col++) {
+        const hx = cx + col * r * 1.8;
+        const hy = cy + row * r * 1.55 + (col % 2 === 0 ? 0 : r * 0.8);
+        paths.push(...hexagon(hx, hy, r));
+      }
+    }
+  } else if (type === 'sunburst') {
+    for (let a = 0; a < 360; a += 30) {
+      const rad = a * Math.PI / 180;
+      paths.push(`G0 X${cx.toFixed(2)} Y${cy.toFixed(2)}`);
+      paths.push(`G1 X${(cx + 16 * Math.cos(rad)).toFixed(2)} Y${(cy + 16 * Math.sin(rad)).toFixed(2)}`);
+    }
+    paths.push(...circle(cx, cy, 4));
+  } else if (type === 'chevron') {
+    for (let i = 0; i < 5; i++) {
+      const y = cy - 8 + i * 4;
+      paths.push(`G0 X${(cx-15).toFixed(2)} Y${y.toFixed(2)}`);
+      paths.push(`G1 X${cx.toFixed(2)} Y${(y+3).toFixed(2)}`);
+      paths.push(`G1 X${(cx+15).toFixed(2)} Y${y.toFixed(2)}`);
+    }
+  } else if (type === 'mandala') {
+    paths.push(...circle(cx, cy, 16));
+    paths.push(...circle(cx, cy, 10));
+    paths.push(...circle(cx, cy, 5));
+    for (let a = 0; a < 360; a += 45) {
+      const rad = a * Math.PI / 180;
+      paths.push(`G0 X${(cx + 5 * Math.cos(rad)).toFixed(2)} Y${(cy + 5 * Math.sin(rad)).toFixed(2)}`);
+      paths.push(`G1 X${(cx + 16 * Math.cos(rad)).toFixed(2)} Y${(cy + 16 * Math.sin(rad)).toFixed(2)}`);
+    }
+  } else if (type === 'trees') {
+    for (let i = -1; i <= 1; i++) {
+      const tx = cx + i * 10;
+      paths.push(`G0 X${(tx-3).toFixed(2)} Y${(cy-6).toFixed(2)}`);
+      paths.push(`G1 X${tx.toFixed(2)} Y${(cy+8).toFixed(2)}`);
+      paths.push(`G1 X${(tx+3).toFixed(2)} Y${(cy-6).toFixed(2)}`);
+      paths.push(`G1 X${(tx-3).toFixed(2)} Y${(cy-6).toFixed(2)}`);
+    }
+  } else if (type === 'wave') {
+    for (let w = 0; w < 3; w++) {
+      const ybase = cy - 6 + w * 6;
+      paths.push(`G0 X${(cx-15).toFixed(2)} Y${ybase.toFixed(2)}`);
+      for (let x = -15; x <= 15; x += 2) {
+        const yy = ybase + 3 * Math.sin((x + 15) * 0.4);
+        paths.push(`G1 X${(cx + x).toFixed(2)} Y${yy.toFixed(2)}`);
+      }
+    }
+  } else if (type === 'paw') {
+    paths.push(...circle(cx, cy, 5));
+    paths.push(...circle(cx-6, cy+6, 3));
+    paths.push(...circle(cx-2, cy+8, 3));
+    paths.push(...circle(cx+2, cy+8, 3));
+    paths.push(...circle(cx+6, cy+6, 3));
+  } else if (type === 'flower') {
+    paths.push(...circle(cx, cy, 3));
+    for (let a = 0; a < 360; a += 60) {
+      const rad = a * Math.PI / 180;
+      paths.push(...circle(cx + 8 * Math.cos(rad), cy + 8 * Math.sin(rad), 4));
+    }
+  } else if (type === 'heart') {
+    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
+    paths.push(`G1 X${(cx-8).toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(...arc(cx-4, cy+2, 4, 180, 0));
+    paths.push(...arc(cx+4, cy+2, 4, 180, 0));
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
+  } else if (type === 'star') {
+    const rOuter = 14, rInner = 6;
+    for (let i = 0; i <= 10; i++) {
+      const a = (i * 36 - 90) * Math.PI / 180;
+      const r = i % 2 === 0 ? rOuter : rInner;
+      const x = (cx + r * Math.cos(a)).toFixed(2);
+      const y = (cy + r * Math.sin(a)).toFixed(2);
+      paths.push(i === 0 ? `G0 X${x} Y${y}` : `G1 X${x} Y${y}`);
+    }
+  } else if (type === 'compass') {
+    paths.push(...circle(cx, cy, 14));
+    paths.push(`G0 X${(cx-10).toFixed(2)} Y${cy.toFixed(2)}`);
+    paths.push(`G1 X${(cx+10).toFixed(2)} Y${cy.toFixed(2)}`);
+    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-10).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy+10).toFixed(2)}`);
+    paths.push(`G0 X${(cx-3).toFixed(2)} Y${(cy+12).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy+16).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy+12).toFixed(2)}`);
+  } else if (type === 'cross') {
+    paths.push(`G0 X${(cx-3).toFixed(2)} Y${(cy-10).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy-10).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy-3).toFixed(2)}`);
+    paths.push(`G1 X${(cx+10).toFixed(2)} Y${(cy-3).toFixed(2)}`);
+    paths.push(`G1 X${(cx+10).toFixed(2)} Y${(cy+3).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy+3).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy+10).toFixed(2)}`);
+    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy+10).toFixed(2)}`);
+    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy+3).toFixed(2)}`);
+    paths.push(`G1 X${(cx-10).toFixed(2)} Y${(cy+3).toFixed(2)}`);
+    paths.push(`G1 X${(cx-10).toFixed(2)} Y${(cy-3).toFixed(2)}`);
+    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy-3).toFixed(2)}`);
+    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy-10).toFixed(2)}`);
+  } else if (type === 'heartkey') {
+    paths.push(...generatePaths({type:'heart'}, null).split('\n').filter(l => l.startsWith('G'))); // reuse but simpler
+    // Fallback simple
+    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
+    paths.push(`G1 X${(cx-6).toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy+6).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy+6).toFixed(2)}`);
+    paths.push(`G1 X${(cx+6).toFixed(2)} Y${(cy+2).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
+    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-10).toFixed(2)}`);
+    paths.push(`G1 X${cx.toFixed(2)} Y${(cy-14).toFixed(2)}`);
+    paths.push(...circle(cx, cy-16, 2.5));
+  } else if (type === 'ornament') {
+    paths.push(...circle(cx, cy, 14));
+    paths.push(...circle(cx, cy, 10));
+    for (let a = 0; a < 360; a += 60) {
+      const rad = a * Math.PI / 180;
+      paths.push(`G0 X${cx.toFixed(2)} Y${cy.toFixed(2)}`);
+      paths.push(`G1 X${(cx + 10 * Math.cos(rad)).toFixed(2)} Y${(cy + 10 * Math.sin(rad)).toFixed(2)}`);
+    }
+  } else if (type === 'border') {
+    paths.push(`G0 X${(cx-18).toFixed(2)} Y${(cy-12).toFixed(2)}`);
+    paths.push(`G1 X${(cx+18).toFixed(2)} Y${(cy-12).toFixed(2)}`);
+    paths.push(`G1 X${(cx+18).toFixed(2)} Y${(cy+12).toFixed(2)}`);
+    paths.push(`G1 X${(cx-18).toFixed(2)} Y${(cy+12).toFixed(2)}`);
+    paths.push(`G1 X${(cx-18).toFixed(2)} Y${(cy-12).toFixed(2)}`);
+    // Corner accents
+    paths.push(...circle(cx-16, cy-10, 2));
+    paths.push(...circle(cx+16, cy-10, 2));
+    paths.push(...circle(cx-16, cy+10, 2));
+    paths.push(...circle(cx+16, cy+10, 2));
   } else {
     paths.push(...circle(cx, cy, 15));
   }
 
-  // Wrap with laser on/off
   const gcodeLines = [
     `; Bedwright - ${d.name}`,
     `; Type: ${type}`,
@@ -314,7 +468,7 @@ function generatePaths(d, text) {
     `G0 X0 Y0 F${feed}`,
     `M4 S0`
   ];
-  paths.forEach((p, i) => {
+  paths.forEach((p) => {
     if (p.startsWith('G0')) {
       gcodeLines.push('M5');
       gcodeLines.push(p);
