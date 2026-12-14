@@ -79,6 +79,14 @@
   button:disabled { opacity: 0.45; }
   .small-label { font-size: 13px; font-weight: 500; margin: 10px 0 6px; display: block; }
   canvas.preview { width: 100%; max-width: 320px; display: block; margin: 8px auto 0; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; }
+
+  .mf-row { border-bottom: 1px solid #f0ece6; padding: 10px 0; }
+  .mf-title { font-weight: 600; font-size: 15px; word-break: break-word; }
+  .mf-tag { font-weight: 500; font-size: 11px; color: var(--muted); background: #f0ece6; border-radius: 8px; padding: 2px 6px; margin-left: 4px; }
+  .mf-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .mf-btns button { width: auto; flex: 1 1 28%; padding: 10px 6px; font-size: 14px; margin-top: 0; }
+  select { width: 100%; padding: 12px; border: 1px solid #e5e0d8; border-radius: 10px; font-size: 16px; background: #faf9f7; }
+  .mode-tab { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -89,6 +97,7 @@
 <div class="mode-tabs">
   <div class="mode-tab active" id="laserMode" onclick="setMode('laser')">Laser (Acmer)</div>
   <div class="mode-tab" id="printMode" onclick="setMode('print')">3D Print</div>
+  <div class="mode-tab" id="filesMode" onclick="setModeFiles()">My files</div>
 </div>
 
 <div id="laserSection">
@@ -104,6 +113,13 @@
     <div class="settings-bar" id="laserSettings"></div>
     <label style="margin-top:12px;">Custom text / initial (optional)</label>
     <input type="text" id="laserText" placeholder="Name or initial (A-Z)">
+    <span class="small-label">Quality preset</span>
+    <div class="cat-tabs" id="laserQualityTabs">
+      <button class="cat-tab lq-btn active" data-q="quality" onclick="setLaserQuality('quality')">Quality</button>
+      <button class="cat-tab lq-btn" data-q="fast" onclick="setLaserQuality('fast')">Fast</button>
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; margin:4px 0 8px; font-size:14px;"><input type="checkbox" id="laserFillToggle" style="width:auto;" onchange="laserFillOn=this.checked; refreshLaserPreview();"> Fill closed shapes with hatch lines</label>
+    <canvas class="preview" id="laserPreview" width="320" height="240"></canvas>
     <button onclick="generateLaser()">Generate G-code for this design</button>
     <p class="note">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
 
@@ -190,6 +206,8 @@
         <div><span class="small-label">Plate length (mm)</span><input type="number" id="enderPlateLen" min="40" max="120" value="60"></div>
         <div><span class="small-label">Plate width (mm)</span><input type="number" id="enderPlateWid" min="15" max="50" value="22"></div>
       </div>
+      <span class="small-label">Quality preset</span>
+      <select id="enderQuality" onchange="updateNamePreview()"><option value="fine">Fine (0.12 mm layers)</option><option value="standard" selected>Standard (0.2 mm layers)</option><option value="draft">Draft (0.28 mm layers)</option></select>
       <canvas class="preview" id="enderPreview" width="320" height="150"></canvas>
       <button onclick="makeEnderNameGcode()">Generate Ender G-code (.gcode)</button>
       <div class="note" id="enderGcodeInfo" style="display:none;"></div>
@@ -227,6 +245,89 @@
 </div>
 
 
+
+<div id="filesSection" style="display:none;">
+  <div class="card">
+    <label>Add new files</label>
+    <p class="note">Import your own files. They are saved on this phone in the browser (IndexedDB), so they stay after you close the page. Nothing is uploaded.</p>
+    <div class="btn-row">
+      <button onclick="document.getElementById('mfLaserInput').click()">Import laser file</button>
+      <button class="btn-secondary" onclick="document.getElementById('mfEnderInput').click()">Import Ender file</button>
+    </div>
+    <input type="file" id="mfLaserInput" accept=".svg,.png,.jpg,.jpeg,.webp,.gcode,.nc,.gc,.txt,image/svg+xml,image/png,image/jpeg" style="display:none" onchange="mfPick(event,'laser')">
+    <input type="file" id="mfEnderInput" accept=".gcode,.gco,.stl" style="display:none" onchange="mfPick(event,'ender')">
+    <p class="note">Laser: SVG (vector lines or fill), PNG/JPG (photo engrave), or .gcode/.nc. Ender: .gcode (for the microSD card) or .stl (save it and slice it in Kiri:Moto).</p>
+    <div class="status-pill" id="mfStatus"></div>
+  </div>
+
+  <div class="card" id="mfEditor" style="display:none;">
+    <label id="mfEditorTitle">New file</label>
+    <span class="small-label">Name</span>
+    <input type="text" id="mfName" maxlength="60">
+    <div id="mfLaserVectorOpts" style="display:none;">
+      <div class="row">
+        <div><span class="small-label">Width (mm)</span><input type="number" id="mfVecWidth" min="5" max="130" value="60" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Mode</span>
+          <select id="mfVecMode" onchange="mfRebuild()"><option value="line">Lines (outline / cut)</option><option value="fill">Fill (hatch) + outline</option><option value="fill-only">Fill (hatch) only</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Power (%)</span><input type="number" id="mfVecPower" min="1" max="100" value="50" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Speed (mm/min)</span><input type="number" id="mfVecSpeed" min="100" max="12000" value="3000" oninput="mfRebuild()"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Fill line spacing (mm)</span><input type="number" id="mfVecSpacing" min="0.05" max="1" step="0.01" value="0.10" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Passes</span><input type="number" id="mfVecPasses" min="1" max="10" value="1" oninput="mfRebuild()"></div>
+      </div>
+      <p class="note" id="mfSvgNote"></p>
+    </div>
+    <div id="mfLaserRasterOpts" style="display:none;">
+      <div class="row">
+        <div><span class="small-label">Width (mm)</span><input type="number" id="mfRasWidth" min="5" max="130" value="60" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Resolution (DPI)</span>
+          <select id="mfRasDpi" onchange="mfRebuild()"><option value="127">127</option><option value="254" selected>254</option><option value="318">318</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Style</span>
+          <select id="mfRasMode" onchange="mfRebuild()"><option value="grayscale">Grayscale</option><option value="dither">Dithered (black &amp; white dots)</option></select></div>
+        <div><span class="small-label">Invert</span><select id="mfRasInvert" onchange="mfRebuild()"><option value="0">No</option><option value="1">Yes</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Power (%)</span><input type="number" id="mfRasPower" min="1" max="100" value="60" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Speed (mm/min)</span><input type="number" id="mfRasSpeed" min="100" max="12000" value="3000" oninput="mfRebuild()"></div>
+      </div>
+    </div>
+    <canvas class="preview" id="mfPreview" width="340" height="240"></canvas>
+    <div class="note" id="mfInfo" style="white-space:pre-wrap;"></div>
+    <div class="btn-row">
+      <button onclick="mfSaveCurrent()">Save to My files</button>
+      <button class="btn-secondary" onclick="mfDownloadCurrent()">Download</button>
+    </div>
+    <button class="btn-secondary" id="mfSendBtn" onclick="mfUseForLaser()">Use with Send to laser</button>
+  </div>
+
+  <div class="card">
+    <label>My files</label>
+    <div id="mfList"></div>
+  </div>
+
+  <div class="card laser-send" id="mfLaserSend" style="border-top:none; padding-top:16px;">
+    <h3>Send to laser (USB) <span class="exp-badge">EXPERIMENTAL</span></h3>
+    <p class="note">Selected file: <strong id="mfSendName">none</strong>. Connect, frame, then start. Needs a USB OTG data cable and Chrome. Not tested on real hardware.</p>
+    <button id="btnLaserConnect2" onclick="laserConnect()">Connect laser</button>
+    <div class="status-pill" id="laserConnStatus2">Not connected</div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="btnLaserFrame2" onclick="laserFrame()" disabled>Frame (laser off)</button>
+      <button id="btnLaserStart2" onclick="mfLaserStart()" disabled>Start selected file</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="btnLaserHold2" onclick="laserHold()" disabled>Pause (hold)</button>
+      <button class="btn-secondary" id="btnLaserResume2" onclick="laserResume()" disabled>Resume</button>
+      <button class="btn-danger" id="btnLaserStop2" onclick="laserStop()" disabled>Stop</button>
+    </div>
+    <div id="laserLog2" style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #1a1612; color: #e8e2d8; border-radius: 10px; padding: 8px; height: 110px; overflow: auto; white-space: pre-wrap; margin-top: 8px;"></div>
+  </div>
+</div>
+
 <div class="card help safety" id="laserSafety">
   <h3>Laser safety</h3>
   <ul style="margin:4px 0 0 18px; padding:0; font-size:14px; line-height:1.5;">
@@ -238,6 +339,7 @@
   </ul>
 </div>
 
+<script src="vendor/opentype.min.js"></script>
 <script>
 const laserDesigns = [
   { cat: "Monograms", name: "Circle Monogram", img: "img/laser-circle-monogram.png", desc: "Classic circle initial with flourishes", power: 55, speed: 4500, type: "circle" },
@@ -317,6 +419,7 @@ function renderLaserPhotos() {
       `;
       document.getElementById('laserDetails').style.display = 'block';
       renderLaserPhotos();
+      refreshLaserPreview();
     };
     grid.appendChild(card);
   });
@@ -382,7 +485,7 @@ function hexagon(cx, cy, r) {
   return lines;
 }
 
-function simpleLetter(letter, cx, cy, size = 12) {
+function simpleLetterLegacy(letter, cx, cy, size = 12) {
   const l = (letter || 'A').toUpperCase()[0] || 'A';
   const s = size;
   const lines = [];
@@ -569,15 +672,8 @@ function generatePaths(d, text) {
     paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy-3).toFixed(2)}`);
     paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy-10).toFixed(2)}`);
   } else if (type === 'heartkey') {
-    paths.push(...generatePaths({type:'heart'}, null).split('\n').filter(l => l.startsWith('G'))); // reuse but simpler
-    // Fallback simple
-    paths.push(`G0 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
-    paths.push(`G1 X${(cx-6).toFixed(2)} Y${(cy+2).toFixed(2)}`);
-    paths.push(`G1 X${(cx-3).toFixed(2)} Y${(cy+6).toFixed(2)}`);
-    paths.push(`G1 X${cx.toFixed(2)} Y${(cy+2).toFixed(2)}`);
-    paths.push(`G1 X${(cx+3).toFixed(2)} Y${(cy+6).toFixed(2)}`);
-    paths.push(`G1 X${(cx+6).toFixed(2)} Y${(cy+2).toFixed(2)}`);
-    paths.push(`G1 X${cx.toFixed(2)} Y${(cy-6).toFixed(2)}`);
+    const hk = gcodeToPaths(heartOutlineGcode());
+    for (const p of hk) paths.push('G0 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3), ...p.pts.slice(1).concat(p.closed ? [p.pts[0]] : []).map(q => 'G1 X' + q[0].toFixed(3) + ' Y' + q[1].toFixed(3)));
     paths.push(`G0 X${cx.toFixed(2)} Y${(cy-10).toFixed(2)}`);
     paths.push(`G1 X${cx.toFixed(2)} Y${(cy-14).toFixed(2)}`);
     paths.push(...circle(cx, cy-16, 2.5));
@@ -688,7 +784,9 @@ const ENDER_PLA = [
   ["Filament", "PLA 1.75 mm"],
   ["Nozzle", "200 °C (0.4 mm nozzle)"],
   ["Bed", "60 °C (glass)"],
-  ["Layer height", "0.2 mm"],
+  ["Layer height", "0.2 mm (Standard)"],
+  ["Fine", "0.12 mm layers, slower, for small text and detail"],
+  ["Draft", "0.28 mm layers, faster, for simple shapes"],
   ["Infill", "20%"],
   ["Print speed", "50 mm/s"],
   ["Retraction", "5 mm at 45 mm/s (Bowden)"],
@@ -741,7 +839,7 @@ const NK = {
   layerH: 0.2, firstH: 0.2, lineW: 0.45, filamentD: 1.75,
   baseLayers: 10, textLayers: 3, textCapMm: 9,
   holeOuterR: 5.5, holeR: 2.5,
-  pxPerMm: 10,
+  pxPerMm: 30,
   speeds: { print: 3000, first: 1200, travel: 7200, retract: 2700 },
   retract: 5
 };
@@ -823,7 +921,12 @@ function nkScan(inside, xMin, xMax, yMin, yMax, spacing, step) {
   return segs;
 }
 
-function buildNameKeychainGcode(text, len, wid) {
+const ENDER_QUALITY = {
+  fine: { h: 0.12, print: 2400, label: 'Fine' },
+  standard: { h: 0.2, print: 3000, label: 'Standard' },
+  draft: { h: 0.28, print: 3000, label: 'Draft' }
+};
+function buildNameKeychainGcode(text, len, wid, quality) {
   text = (text || '').toUpperCase().replace(/[^A-Z0-9 -]/g, '').trim().slice(0, 10);
   if (!text) throw new Error('Enter a name using letters A-Z or digits.');
   len = Math.max(40, Math.min(120, +len || 60));
@@ -844,8 +947,8 @@ function buildNameKeychainGcode(text, len, wid) {
 
   out.push('; Bedwright name keychain for Creality Ender 3 / Ender 3 Pro');
   out.push('; Text: ' + text);
-  out.push('; Plate: ' + len + ' x ' + wid + ' mm, base ' + (NK.baseLayers * NK.layerH).toFixed(1) + ' mm, raised text ' + (NK.textLayers * NK.layerH).toFixed(1) + ' mm');
-  out.push('; Nozzle ' + NK.nozzle + ' C, bed ' + NK.bed + ' C, layer ' + NK.layerH + ' mm, PLA, Bowden');
+  out.push('; Quality: ' + (ENDER_QUALITY[quality] || ENDER_QUALITY.standard).label + ', layer ' + (ENDER_QUALITY[quality] || ENDER_QUALITY.standard).h + ' mm');
+  out.push('; Nozzle ' + NK.nozzle + ' C, bed ' + NK.bed + ' C, PLA, Bowden');
   out.push('M201 X500 Y500 Z100 E5000 ; start of stock Ender 3 start G-code');
   out.push('M203 X500 Y500 Z10 E60');
   out.push('M204 P500 R1000 T500');
@@ -856,7 +959,8 @@ function buildNameKeychainGcode(text, len, wid) {
   out.push('M140 S' + NK.bed);
   out.push('M190 S' + NK.bed);
   out.push('M109 S' + NK.nozzle);
-  out.push('G28');
+  out.push('; No auto bed leveling assumed: no G29 or M420, so this is safe on a stock Ender 3 / 3 Pro.');
+  out.push('G28 ; home all axes');
   out.push('G92 E0');
   out.push('G1 Z2.0 F3000');
   out.push('G1 X0.1 Y20 Z0.3 F5000');
@@ -870,14 +974,29 @@ function buildNameKeychainGcode(text, len, wid) {
   out.push('G90 ; absolute positioning');
   e = 0;
 
-  const totalLayers = NK.baseLayers + NK.textLayers;
+  const Q = ENDER_QUALITY[quality] || ENDER_QUALITY.standard;
+  const lh = Q.h;
+  const baseLayers = Math.max(2, Math.round(2.0 / lh));
+  const textLayers = Math.max(2, Math.round(0.6 / lh));
+  let textOutlines = null;
+  if (fontObj) {
+    const size = Math.min(L.wid - 6, 10);
+    const tp = textOutlinePaths(text, size, quality === 'draft' ? 0.03 : 0.008);
+    if (tp) {
+      const maxW = L.textX1 - L.textX0;
+      const sc = tp.width > maxW ? maxW / tp.width : 1;
+      const w = tp.width * sc, hh = tp.height * sc;
+      textOutlines = movePaths(tp.paths, (L.textX0 + L.textX1) / 2 - w / 2, L.wid / 2 - hh / 2, sc);
+    }
+  }
+  const totalLayers = baseLayers + textLayers;
   for (let li = 0; li < totalLayers; li++) {
-    const z = NK.firstH + li * NK.layerH;
+    const z = li === 0 ? lh : lh + li * lh;
     bounds.maxZ = z;
-    const h = li === 0 ? NK.firstH : NK.layerH;
+    const h = lh;
     const spacing = li === 0 ? 0.4 : NK.lineW;
-    const speed = li === 0 ? NK.speeds.first : NK.speeds.print;
-    const isText = li >= NK.baseLayers;
+    const speed = li === 0 ? NK.speeds.first : Q.print;
+    const isText = li >= baseLayers;
     out.push(';LAYER:' + li + (isText ? ' text' : ' base'));
     out.push('G1 Z' + z.toFixed(2) + ' F600');
     let segs;
@@ -903,6 +1022,28 @@ function buildNameKeychainGcode(text, len, wid) {
       out.push('G1 X' + x1.toFixed(3) + ' Y' + y.toFixed(3) + ' E' + e.toFixed(5) + ' F' + speed);
       track(x1, y);
       px = x1; py = y;
+    }
+    if (isText && textOutlines) {
+      const ow = 0.4;
+      for (const pth of textOutlines) {
+        const pts = pth.pts.concat(pth.closed ? [pth.pts[0]] : []);
+        if (pts.length < 2) continue;
+        const sx = pts[0][0] + offX, sy = pts[0][1] + offY;
+        if (px !== null) { e -= NK.retract; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
+        out.push('G0 X' + sx.toFixed(3) + ' Y' + sy.toFixed(3) + ' F' + NK.speeds.travel);
+        if (px !== null) { e += NK.retract; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
+        track(sx, sy);
+        for (let k = 1; k < pts.length; k++) {
+          const x1 = pts[k][0] + offX, y1 = pts[k][1] + offY;
+          const x0 = pts[k-1][0] + offX, y0 = pts[k-1][1] + offY;
+          const dist = Math.hypot(x1 - x0, y1 - y0);
+          if (dist < 0.01) continue;
+          e += dist * ow * h / filArea;
+          out.push('G1 X' + x1.toFixed(3) + ' Y' + y1.toFixed(3) + ' E' + e.toFixed(5) + ' F' + speed);
+          track(x1, y1);
+          px = x1; py = y1;
+        }
+      }
     }
   }
   if (px !== null) { e -= NK.retract; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
@@ -948,7 +1089,7 @@ function drawNamePreview(res, text) {
 function makeEnderNameGcode() {
   const info = document.getElementById('enderGcodeInfo');
   try {
-    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value, document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value);
+    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value, document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value, document.getElementById('enderQuality').value);
     drawNamePreview(res, res.text);
     bwDownload(res.gcode, 'ender3-name-' + res.text.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gcode');
     const b = res.bounds;
@@ -965,7 +1106,7 @@ function makeEnderNameGcode() {
 
 function updateNamePreview() {
   try {
-    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value || 'COLE', document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value);
+    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value || 'COLE', document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value, document.getElementById('enderQuality').value);
     drawNamePreview(res);
   } catch (e) {}
 }
@@ -1189,8 +1330,902 @@ async function laserStop() {
 }
 
 renderEnderPhotos();
-['enderNameText', 'enderPlateLen', 'enderPlateWid'].forEach(id => document.getElementById(id).addEventListener('input', updateNamePreview));
+['enderNameText', 'enderPlateLen', 'enderPlateWid', 'enderQuality'].forEach(id => document.getElementById(id).addEventListener('input', updateNamePreview));
 updateNamePreview();
+
+
+// ===== Bedwright: quality presets, vector helpers, My files =====
+
+// ---------- Laser quality preset ----------
+let laserQuality = 'quality'; // 'quality' | 'fast'
+const LASER_S1_AREA = 130; // mm, Acmer S1 work area used by this app
+function laserTol() { return laserQuality === 'quality' ? 0.01 : 0.06; } // max chord error, mm
+function setLaserQuality(q) {
+  laserQuality = q;
+  document.querySelectorAll('.lq-btn').forEach(b => b.className = 'cat-tab lq-btn' + (b.dataset.q === q ? ' active' : ''));
+  if (typeof refreshLaserPreview === 'function') refreshLaserPreview();
+  if (typeof renderMyFiles === 'function') renderMyFiles();
+}
+function arcSteps(r, sweep) {
+  const tol = laserTol();
+  const a = r <= tol ? Math.PI / 4 : 2 * Math.acos(Math.max(-1, 1 - tol / r));
+  return Math.max(6, Math.ceil(Math.abs(sweep) / a));
+}
+// finer circles and arcs (override the original coarse versions)
+circle = function(cx, cy, r, segments) {
+  const n = segments ? Math.max(segments, arcSteps(r, 2 * Math.PI)) : arcSteps(r, 2 * Math.PI);
+  const lines = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * 2 * Math.PI;
+    lines.push((i === 0 ? 'G0' : 'G1') + ' X' + (cx + r * Math.cos(a)).toFixed(3) + ' Y' + (cy + r * Math.sin(a)).toFixed(3));
+  }
+  return lines;
+};
+arc = function(cx, cy, r, startAngle, endAngle, segments) {
+  const start = startAngle * Math.PI / 180, end = endAngle * Math.PI / 180;
+  const n = Math.max(segments || 0, arcSteps(r, end - start));
+  const lines = [];
+  for (let i = 0; i <= n; i++) {
+    const a = start + (end - start) * (i / n);
+    lines.push((i === 0 ? 'G0' : 'G1') + ' X' + (cx + r * Math.cos(a)).toFixed(3) + ' Y' + (cy + r * Math.sin(a)).toFixed(3));
+  }
+  return lines;
+};
+
+// ---------- Vector helpers ----------
+// paths: array of {pts: [[x,y],...], closed: bool}
+function bezFlat(p0, p1, p2, p3, tol, out, depth) {
+  depth = depth || 0;
+  const d = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+  const d1 = Math.abs((p1[0] - p3[0]) * (p0[1] - p3[1]) - (p1[1] - p3[1]) * (p0[0] - p3[0]));
+  const d2 = Math.abs((p2[0] - p3[0]) * (p0[1] - p3[1]) - (p2[1] - p3[1]) * (p0[0] - p3[0]));
+  let flat;
+  if (d < 1e-9) flat = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) <= tol && Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) <= tol;
+  else flat = (d1 + d2) * (d1 + d2) <= tol * tol * d * d * 16 * 0.25 + 1e-12 ? (d1 + d2) <= tol * d : false;
+  if (flat || depth > 16) { out.push(p3); return; }
+  const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const p01 = m(p0, p1), p12 = m(p1, p2), p23 = m(p2, p3), p012 = m(p01, p12), p123 = m(p12, p23), mid = m(p012, p123);
+  bezFlat(p0, p01, p012, mid, tol, out, depth + 1);
+  bezFlat(mid, p123, p23, p3, tol, out, depth + 1);
+}
+function quadToCubic(p0, q, p2) {
+  return [[p0[0] + 2 / 3 * (q[0] - p0[0]), p0[1] + 2 / 3 * (q[1] - p0[1])], [p2[0] + 2 / 3 * (q[0] - p2[0]), p2[1] + 2 / 3 * (q[1] - p2[1])]];
+}
+// SVG elliptical arc -> cubic beziers
+function svgArcToCubics(x1, y1, rx, ry, phiDeg, fa, fs, x2, y2) {
+  if (rx === 0 || ry === 0) return [[[x2, y2], [x2, y2], [x2, y2]]];
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  const phi = phiDeg * Math.PI / 180, cp = Math.cos(phi), sp = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const x1p = cp * dx + sp * dy, y1p = -sp * dx + cp * dy;
+  let l = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (l > 1) { rx *= Math.sqrt(l); ry *= Math.sqrt(l); }
+  const sign = fa === fs ? -1 : 1;
+  let num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  const co = sign * Math.sqrt(Math.max(0, num / den));
+  const cxp = co * rx * y1p / ry, cyp = -co * ry * x1p / rx;
+  const cx = cp * cxp - sp * cyp + (x1 + x2) / 2, cy = sp * cxp + cp * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => { const d = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)); let a = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / d))); if (ux * vy - uy * vx < 0) a = -a; return a; };
+  const th1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+  let dth = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!fs && dth > 0) dth -= 2 * Math.PI;
+  if (fs && dth < 0) dth += 2 * Math.PI;
+  const n = Math.ceil(Math.abs(dth) / (Math.PI / 2) - 1e-9);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t1 = th1 + dth * i / n, dt = dth / n;
+    const k = 4 / 3 * Math.tan(dt / 4);
+    const e = t => [cx + rx * Math.cos(t) * cp - ry * Math.sin(t) * sp, cy + rx * Math.cos(t) * sp + ry * Math.sin(t) * cp];
+    const d = t => [-rx * Math.sin(t) * cp - ry * Math.cos(t) * sp, -rx * Math.sin(t) * sp + ry * Math.cos(t) * cp];
+    const p0 = e(t1), p3 = e(t1 + dt), d0 = d(t1), d3 = d(t1 + dt);
+    out.push([[p0[0] + k * d0[0], p0[1] + k * d0[1]], [p3[0] - k * d3[0], p3[1] - k * d3[1]], p3]);
+  }
+  return out;
+}
+// Parse SVG path "d" into polylines (in the path's own units, y down)
+function parseSvgPath(d, tol) {
+  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
+  const paths = [];
+  let cur = null, cx = 0, cy = 0, sx = 0, sy = 0, cmd = '', prev = '', pcx = 0, pcy = 0, qx = 0, qy = 0;
+  let i = 0;
+  const num = () => parseFloat(tokens[i++]);
+  const start = () => { cur = { pts: [[cx, cy]], closed: false }; paths.push(cur); };
+  const line = (x, y) => { if (!cur) start(); cur.pts.push([x, y]); cx = x; cy = y; };
+  const curve = (c1, c2, p) => { if (!cur) start(); bezFlat([cx, cy], c1, c2, p, tol, cur.pts); cx = p[0]; cy = p[1]; };
+  while (i < tokens.length) {
+    if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
+    else if (cmd === 'M') cmd = 'L';
+    else if (cmd === 'm') cmd = 'l';
+    const rel = cmd === cmd.toLowerCase();
+    const C = cmd.toUpperCase();
+    if (C === 'M') {
+      let x = num(), y = num(); if (rel) { x += cx; y += cy; }
+      cx = sx = x; cy = sy = y; cur = { pts: [[x, y]], closed: false }; paths.push(cur);
+    } else if (C === 'L') {
+      let x = num(), y = num(); if (rel) { x += cx; y += cy; } line(x, y);
+    } else if (C === 'H') { let x = num(); if (rel) x += cx; line(x, cy); }
+    else if (C === 'V') { let y = num(); if (rel) y += cy; line(cx, y); }
+    else if (C === 'C') {
+      let a = num(), b = num(), c = num(), e = num(), x = num(), y = num();
+      if (rel) { a += cx; b += cy; c += cx; e += cy; x += cx; y += cy; }
+      curve([a, b], [c, e], [x, y]); pcx = c; pcy = e;
+    } else if (C === 'S') {
+      let c = num(), e = num(), x = num(), y = num();
+      if (rel) { c += cx; e += cy; x += cx; y += cy; }
+      const refl = (prev === 'C' || prev === 'S') ? [2 * cx - pcx, 2 * cy - pcy] : [cx, cy];
+      curve(refl, [c, e], [x, y]); pcx = c; pcy = e;
+    } else if (C === 'Q') {
+      let a = num(), b = num(), x = num(), y = num();
+      if (rel) { a += cx; b += cy; x += cx; y += cy; }
+      const cc = quadToCubic([cx, cy], [a, b], [x, y]); curve(cc[0], cc[1], [x, y]); qx = a; qy = b;
+    } else if (C === 'T') {
+      let x = num(), y = num(); if (rel) { x += cx; y += cy; }
+      const q = (prev === 'Q' || prev === 'T') ? [2 * cx - qx, 2 * cy - qy] : [cx, cy];
+      const cc = quadToCubic([cx, cy], q, [x, y]); curve(cc[0], cc[1], [x, y]); qx = q[0]; qy = q[1];
+    } else if (C === 'A') {
+      const rx = num(), ry = num(), rot = num(), fa = num(), fs = num(); let x = num(), y = num();
+      if (rel) { x += cx; y += cy; }
+      for (const seg of svgArcToCubics(cx, cy, rx, ry, rot, fa, fs, x, y)) curve(seg[0], seg[1], seg[2]);
+    } else if (C === 'Z') {
+      if (cur) { cur.closed = true; if (cx !== sx || cy !== sy) cur.pts.push([sx, sy]); }
+      cx = sx; cy = sy;
+    } else { i++; }
+    prev = C;
+  }
+  return paths.filter(p => p.pts.length > 1);
+}
+
+// ---------- Outline text (browser fonts -> vector outlines) ----------
+let fontPromise = null, fontObj = null, fontTried = false;
+function loadOutlineFont() {
+  if (fontPromise) return fontPromise;
+  fontTried = true;
+  fontPromise = fetch('fonts/DejaVuSans-Bold.ttf').then(r => { if (!r.ok) throw new Error('font ' + r.status); return r.arrayBuffer(); })
+    .then(buf => { if (typeof opentype === 'undefined') throw new Error('opentype missing'); fontObj = opentype.parse(buf); return fontObj; })
+    .catch(e => { fontObj = null; console.warn('Outline font unavailable', e); return null; });
+  return fontPromise;
+}
+// returns {paths, width, height} in mm, y up, origin at left baseline
+function textOutlinePaths(text, sizeMm, tol) {
+  if (!fontObj) return null;
+  const fp = fontObj.getPath(text, 0, 0, sizeMm * fontObj.unitsPerEm / (fontObj.ascender - fontObj.descender) * 1.0);
+  // scale so cap height ~ sizeMm: use font size where em = sizeMm * 1.35 approx; simpler: measure bbox
+  let paths = [];
+  let cur = null;
+  const cmds = fp.commands;
+  // flatten in font units
+  const ftol = tol * fontObj.unitsPerEm / sizeMm;
+  let cx = 0, cy = 0;
+  for (const c of cmds) {
+    if (c.type === 'M') { cur = { pts: [[c.x, -c.y]], closed: false }; paths.push(cur); cx = c.x; cy = c.y; }
+    else if (c.type === 'L') { cur.pts.push([c.x, -c.y]); cx = c.x; cy = c.y; }
+    else if (c.type === 'C') { const out = []; bezFlat([cx, cy], [c.x1, c.y1], [c.x2, c.y2], [c.x, c.y], ftol, out); out.forEach(p => cur.pts.push([p[0], -p[1]])); cx = c.x; cy = c.y; }
+    else if (c.type === 'Q') { const cc = quadToCubic([cx, cy], [c.x1, c.y1], [c.x, c.y]); const out = []; bezFlat([cx, cy], cc[0], cc[1], [c.x, c.y], ftol, out); out.forEach(p => cur.pts.push([p[0], -p[1]])); cx = c.x; cy = c.y; }
+    else if (c.type === 'Z') { if (cur) { cur.closed = true; } }
+  }
+  paths = paths.filter(p => p.pts.length > 1);
+  for (const p of paths) { if (Math.hypot(p.pts[0][0]-p.pts[p.pts.length-1][0], p.pts[0][1]-p.pts[p.pts.length-1][1]) < 1e-6) { p.closed = true; p.pts.pop(); } }
+  const bb = pathBounds(paths);
+  const h = bb.maxY - bb.minY || 1;
+  const s = sizeMm / h;
+  paths = paths.map(p => ({ closed: p.closed, pts: p.pts.map(q => [(q[0] - bb.minX) * s, (q[1] - bb.minY) * s]) }));
+  return { paths, width: (bb.maxX - bb.minX) * s, height: sizeMm };
+}
+function pathBounds(paths) {
+  const b = { minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9 };
+  for (const p of paths) for (const q of p.pts) { b.minX = Math.min(b.minX, q[0]); b.maxX = Math.max(b.maxX, q[0]); b.minY = Math.min(b.minY, q[1]); b.maxY = Math.max(b.maxY, q[1]); }
+  return b;
+}
+function movePaths(paths, dx, dy, s) {
+  s = s || 1;
+  return paths.map(p => ({ closed: p.closed, pts: p.pts.map(q => [q[0] * s + dx, q[1] * s + dy]) }));
+}
+// text centered at (cx, cy), height = size
+function centeredTextPaths(text, cx, cy, size, tol) {
+  const t = textOutlinePaths(text, size, tol);
+  if (!t) return null;
+  return movePaths(t.paths, cx - t.width / 2, cy - t.height / 2);
+}
+
+// letters: use real outlines when the font is loaded; otherwise the original stick letters
+simpleLetter = function(letter, cx, cy, size) {
+  size = size || 12;
+  const txt = String(letter || 'A').toUpperCase();
+  const paths = centeredTextPaths(txt, cx, cy, size, laserTol());
+  if (!paths) return simpleLetterLegacy(letter, cx, cy, size);
+  return pathsToGcodeLines(paths);
+};
+function pathsToGcodeLines(paths) {
+  const out = [];
+  for (const p of paths) {
+    if (!p.pts.length) continue;
+    out.push('G0 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3));
+    for (let i = 1; i < p.pts.length; i++) out.push('G1 X' + p.pts[i][0].toFixed(3) + ' Y' + p.pts[i][1].toFixed(3));
+    if (p.closed) out.push('G1 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3));
+  }
+  return out;
+}
+
+// ---------- Hatch fill (even-odd scanline) ----------
+function hatchFill(paths, spacing, angleDeg) {
+  const closed = paths.filter(p => p.closed && p.pts.length > 2);
+  if (!closed.length) return [];
+  const a = (angleDeg || 0) * Math.PI / 180, ca = Math.cos(-a), sa = Math.sin(-a);
+  const rot = closed.map(p => p.pts.map(q => [q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca]));
+  let minY = 1e9, maxY = -1e9;
+  rot.forEach(pts => pts.forEach(q => { minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }));
+  const out = [];
+  let row = 0;
+  const cb = Math.cos(a), sb = Math.sin(a);
+  const back = q => [q[0] * cb - q[1] * sb, q[0] * sb + q[1] * cb];
+  for (let y = minY + spacing / 2; y < maxY; y += spacing, row++) {
+    const xs = [];
+    for (const pts of rot) {
+      for (let i = 0; i < pts.length; i++) {
+        const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+        if ((p1[1] <= y && p2[1] > y) || (p2[1] <= y && p1[1] > y)) xs.push(p1[0] + (y - p1[1]) * (p2[0] - p1[0]) / (p2[1] - p1[1]));
+      }
+    }
+    xs.sort((u, v) => u - v);
+    const segs = [];
+    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.05) segs.push([xs[i], xs[i + 1]]);
+    if (row % 2 === 1) segs.reverse();
+    for (const s of segs) {
+      const x0 = row % 2 === 1 ? s[1] : s[0], x1 = row % 2 === 1 ? s[0] : s[1];
+      const A = back([x0, y]), B = back([x1, y]);
+      out.push({ pts: [A, B], closed: false });
+    }
+  }
+  return out;
+}
+
+// ---------- Laser job builder ----------
+function heartOutlineGcode() { return generatePaths({type:'heart'}, null); }
+function gcodeToPaths(g) {
+  // read G0/G1/G2/G3 lines into polylines; G2/G3 are re-segmented finely
+  const paths = [];
+  let cur = null, x = 0, y = 0;
+  for (const raw of g.split('\n')) {
+    const l = raw.replace(/;.*$/, '').trim();
+    const m = /^(G0|G1|G2|G3|G00|G01|G02|G03)(?!\d)/i.exec(l);
+    if (!m) continue;
+    const c = m[1].toUpperCase().replace(/^G0(\d)$/, 'G$1');
+    const mx = /X(-?[\d.]+)/i.exec(l), my = /Y(-?[\d.]+)/i.exec(l);
+    const nx = mx ? parseFloat(mx[1]) : x, ny = my ? parseFloat(my[1]) : y;
+    if (c === 'G0') {
+      // a rapid that lands where the current path ended is only a pen-lift artifact: keep the path joined
+      if (cur && cur.pts.length && Math.hypot(nx - cur.pts[cur.pts.length - 1][0], ny - cur.pts[cur.pts.length - 1][1]) < 0.02) { x = nx; y = ny; continue; }
+      cur = { pts: [[nx, ny]], closed: false }; paths.push(cur);
+    }
+    else if (c === 'G1') { if (!cur) { cur = { pts: [[x, y]], closed: false }; paths.push(cur); } cur.pts.push([nx, ny]); }
+    else {
+      const mi = /I(-?[\d.]+)/i.exec(l), mj = /J(-?[\d.]+)/i.exec(l);
+      const ox = x + (mi ? parseFloat(mi[1]) : 0), oy = y + (mj ? parseFloat(mj[1]) : 0);
+      const r = Math.hypot(x - ox, y - oy);
+      let a0 = Math.atan2(y - oy, x - ox), a1 = Math.atan2(ny - oy, nx - ox);
+      const cw = c === 'G2';
+      let sweep = cw ? a0 - a1 : a1 - a0;
+      if (sweep <= 1e-9) sweep += 2 * Math.PI;
+      const n = arcSteps(r, sweep);
+      if (!cur) { cur = { pts: [[x, y]], closed: false }; paths.push(cur); }
+      for (let i = 1; i <= n; i++) { const a = cw ? a0 - sweep * i / n : a0 + sweep * i / n; cur.pts.push([ox + r * Math.cos(a), oy + r * Math.sin(a)]); }
+    }
+    x = nx; y = ny;
+  }
+  for (const p of paths) {
+    if (p.pts.length > 3 && Math.hypot(p.pts[0][0] - p.pts[p.pts.length - 1][0], p.pts[0][1] - p.pts[p.pts.length - 1][1]) < 0.02) { p.closed = true; p.pts.pop(); }
+  }
+  return paths.filter(p => p.pts.length > 1);
+}
+
+function buildLaserGcode(paths, opt) {
+  const o = Object.assign({ power: 50, speed: 4000, name: 'job', fill: [], fillSpacing: 0.1, fillAngle: 0, fillPower: null, fillSpeed: null, mode: 'engrave', passes: 1 }, opt || {});
+  const sVal = Math.max(0, Math.min(1000, Math.round(o.power / 100 * 1000)));
+  const lines = ['; Bedwright - ' + o.name, '; Preset: ' + laserQuality + ', mode: ' + o.mode, '; Power ' + o.power + '% (S' + sVal + ' of S1000), Speed ' + o.speed + ' mm/min', 'G21', 'G90', 'M5'];
+  const emit = (list, s, f) => {
+    for (const p of list) {
+      if (p.pts.length < 2) continue;
+      lines.push('G0 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3));
+      lines.push('M4 S' + s);
+      for (let i = 1; i < p.pts.length; i++) lines.push('G1 X' + p.pts[i][0].toFixed(3) + ' Y' + p.pts[i][1].toFixed(3) + ' F' + f);
+      if (p.closed) lines.push('G1 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3) + ' F' + f);
+      lines.push('M5');
+    }
+  };
+  for (let pass = 0; pass < o.passes; pass++) {
+    if (o.passes > 1) lines.push('; pass ' + (pass + 1));
+    if (o.fill && o.fill.length) {
+      const fs = o.fillSpacing;
+      const hatches = hatchFill(o.fill, fs, o.fillAngle);
+      emit(hatches, o.fillPower == null ? sVal : o.fillPower, o.fillSpeed || o.speed);
+    }
+    if (o.mode !== 'fill-only') emit(paths, sVal, o.speed);
+  }
+  lines.push('M5', 'G0 X0 Y0', '; end');
+  return lines.join('\n') + '\n';
+}
+
+// Library designs: regenerate with finer curves, outline letters, optional fill
+let laserFillOn = false;
+let laserFillSpacing = 0.1;
+const _origGeneratePaths = generatePaths;
+generatePaths = function(d, text) {
+  const base = _origGeneratePaths(d, text);
+  let paths = gcodeToPaths(base);
+  // drop the travel-to-origin moves (they are G0 X0 Y0 at start/end and already excluded as separate paths without cuts)
+  paths = paths.filter(p => !(p.pts.length === 1));
+  const fill = laserFillOn ? paths.filter(p => p.closed) : [];
+  const spacing = laserQuality === 'quality' ? laserFillSpacing : Math.max(laserFillSpacing, 0.2);
+  return buildLaserGcode(paths, { power: d.power, speed: d.speed, name: d.name + (text ? ' (' + text + ')' : ''), fill, fillSpacing: spacing, mode: 'engrave' });
+};
+
+
+// ---------- My files: storage ----------
+const MF = { db: null, items: [], current: null, source: null, gcode: null, kind: null };
+function mfOpen() {
+  return new Promise((resolve, reject) => {
+    if (MF.db) return resolve(MF.db);
+    const req = indexedDB.open('bedwright-files', 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore('files', { keyPath: 'id' }); };
+    req.onsuccess = () => { MF.db = req.result; resolve(MF.db); };
+    req.onerror = () => reject(req.error);
+  });
+}
+async function mfAll() {
+  const db = await mfOpen();
+  return new Promise((res, rej) => { const r = db.transaction('files').objectStore('files').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); });
+}
+async function mfPut(item) {
+  const db = await mfOpen();
+  return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(item); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+}
+async function mfDelete(id) {
+  const db = await mfOpen();
+  return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').delete(id); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+}
+function mfId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function mfMsg(s) { const el = document.getElementById('mfStatus'); if (el) el.textContent = s || ''; }
+
+// ---------- SVG import ----------
+function parseLengthMm(v) {
+  if (!v) return null;
+  const m = /^\s*([\d.]+)\s*(mm|cm|in|px|pt|pc)?\s*$/.exec(v);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  switch (m[2]) { case 'mm': return n; case 'cm': return n * 10; case 'in': return n * 25.4; case 'pt': return n * 25.4 / 72; case 'pc': return n * 25.4 / 6; default: return n * 25.4 / 96; }
+}
+function svgToPaths(svgText, tolMm) {
+  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) throw new Error('This SVG could not be read.');
+  const svg = doc.documentElement;
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:absolute;left:-10000px;top:0;width:10px;height:10px;overflow:hidden;';
+  const imported = document.importNode(svg, true);
+  holder.appendChild(imported);
+  document.body.appendChild(holder);
+  try {
+    let vb = null;
+    const vbAttr = imported.getAttribute('viewBox');
+    if (vbAttr) { const a = vbAttr.trim().split(/[\s,]+/).map(Number); if (a.length === 4) vb = { x: a[0], y: a[1], w: a[2], h: a[3] }; }
+    const wMm = parseLengthMm(imported.getAttribute('width'));
+    const hMm = parseLengthMm(imported.getAttribute('height'));
+    if (!vb) vb = { x: 0, y: 0, w: parseFloat(imported.getAttribute('width')) || 100, h: parseFloat(imported.getAttribute('height')) || 100 };
+    const mmPerUnit = wMm && vb.w ? wMm / vb.w : (hMm && vb.h ? hMm / vb.h : 25.4 / 96);
+    const tolUnits = (tolMm || 0.02) / mmPerUnit;
+    const rootCTM = imported.getScreenCTM();
+    const out = [];
+    let skippedText = 0, skippedImage = 0;
+    const els = imported.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon');
+    els.forEach(el => {
+      if (el.closest('defs,clipPath,mask,symbol')) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      const stroke = cs.stroke, fill = cs.fill;
+      const hasStroke = stroke && stroke !== 'none';
+      const hasFill = fill && fill !== 'none';
+      if (!hasStroke && !hasFill) return;
+      let d = null;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'path') d = el.getAttribute('d');
+      else if (tag === 'rect') {
+        const x = +el.getAttribute('x') || 0, y = +el.getAttribute('y') || 0, w = +el.getAttribute('width') || 0, h = +el.getAttribute('height') || 0;
+        let rx = parseFloat(el.getAttribute('rx')), ry = parseFloat(el.getAttribute('ry'));
+        if (isNaN(rx) && !isNaN(ry)) rx = ry; if (isNaN(ry) && !isNaN(rx)) ry = rx; if (isNaN(rx)) { rx = 0; ry = 0; }
+        rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
+        if (rx > 0 && ry > 0) d = 'M' + (x + rx) + ' ' + y + 'H' + (x + w - rx) + 'A' + rx + ' ' + ry + ' 0 0 1 ' + (x + w) + ' ' + (y + ry) + 'V' + (y + h - ry) + 'A' + rx + ' ' + ry + ' 0 0 1 ' + (x + w - rx) + ' ' + (y + h) + 'H' + (x + rx) + 'A' + rx + ' ' + ry + ' 0 0 1 ' + x + ' ' + (y + h - ry) + 'V' + (y + ry) + 'A' + rx + ' ' + ry + ' 0 0 1 ' + (x + rx) + ' ' + y + 'Z';
+        else d = 'M' + x + ' ' + y + 'H' + (x + w) + 'V' + (y + h) + 'H' + x + 'Z';
+      } else if (tag === 'circle' || tag === 'ellipse') {
+        const cx = +el.getAttribute('cx') || 0, cy = +el.getAttribute('cy') || 0;
+        const rx = tag === 'circle' ? (+el.getAttribute('r') || 0) : (+el.getAttribute('rx') || 0);
+        const ry = tag === 'circle' ? rx : (+el.getAttribute('ry') || 0);
+        d = 'M' + (cx - rx) + ' ' + cy + 'A' + rx + ' ' + ry + ' 0 1 0 ' + (cx + rx) + ' ' + cy + 'A' + rx + ' ' + ry + ' 0 1 0 ' + (cx - rx) + ' ' + cy + 'Z';
+      } else if (tag === 'line') {
+        d = 'M' + (+el.getAttribute('x1') || 0) + ' ' + (+el.getAttribute('y1') || 0) + 'L' + (+el.getAttribute('x2') || 0) + ' ' + (+el.getAttribute('y2') || 0);
+      } else if (tag === 'polyline' || tag === 'polygon') {
+        const pts = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+        if (pts.length >= 4) { d = 'M' + pts[0] + ' ' + pts[1]; for (let i = 2; i + 1 < pts.length; i += 2) d += 'L' + pts[i] + ' ' + pts[i + 1]; if (tag === 'polygon') d += 'Z'; }
+      }
+      if (!d) return;
+      const m = el.getScreenCTM();
+      let a = 1, b = 0, c = 0, dd = 1, e = 0, f = 0;
+      if (m && rootCTM) { const rel = rootCTM.inverse().multiply(m); a = rel.a; b = rel.b; c = rel.c; dd = rel.d; e = rel.e; f = rel.f; }
+      const subs = parseSvgPath(d, tolUnits / Math.max(0.001, Math.sqrt(Math.abs(a * dd - b * c))));
+      for (const p of subs) {
+        const pts = p.pts.map(q => { const x = a * q[0] + c * q[1] + e, y = b * q[0] + dd * q[1] + f; return [(x - vb.x) * mmPerUnit, (vb.h - (y - vb.y)) * mmPerUnit]; });
+        out.push({ pts, closed: p.closed, fill: hasFill, stroke: hasStroke });
+      }
+    });
+    skippedText = imported.querySelectorAll('text').length;
+    skippedImage = imported.querySelectorAll('image').length;
+    return { paths: out, skippedText, skippedImage };
+  } finally { holder.remove(); }
+}
+
+// fit paths into width x height, centered at (cx, cy); returns new paths and scale
+function fitPaths(paths, widthMm, cx, cy) {
+  const b = pathBounds(paths);
+  const w = Math.max(1e-6, b.maxX - b.minX), h = Math.max(1e-6, b.maxY - b.minY);
+  const s = widthMm / w;
+  const dx = cx - (b.minX + b.maxX) / 2 * s, dy = cy - (b.minY + b.maxY) / 2 * s;
+  return { paths: paths.map(p => ({ closed: p.closed, fill: p.fill, stroke: p.stroke, pts: p.pts.map(q => [q[0] * s + dx, q[1] * s + dy]) })), height: h * s, scale: s };
+}
+
+
+// ---------- Raster image import ----------
+function loadImageFile(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This image could not be read.')); };
+    img.src = url;
+  });
+}
+// returns {w, h, gray: Float32Array 0..255 (0 black), pxPerMm}
+function rasterize(img, widthMm, dpi) {
+  const pxPerMm = dpi / 25.4;
+  let w = Math.max(1, Math.round(widthMm * pxPerMm));
+  let h = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth));
+  const maxPix = 4e6;
+  if (w * h > maxPix) { const s = Math.sqrt(maxPix / (w * h)); w = Math.floor(w * s); h = Math.floor(h * s); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const a = d[i * 4 + 3] / 255;
+    const g = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    gray[i] = g * a + 255 * (1 - a);
+  }
+  return { w, h, gray, pxPerMm: w / widthMm };
+}
+function floydSteinberg(r, invert) {
+  const { w, h } = r;
+  const g = Float32Array.from(r.gray);
+  const out = new Uint8Array(w * h); // 1 = burn
+  for (let y = 0; y < h; y++) {
+    const ltr = y % 2 === 0;
+    for (let k = 0; k < w; k++) {
+      const x = ltr ? k : w - 1 - k;
+      const i = y * w + x;
+      const black = g[i] < 128;
+      out[i] = black ? 1 : 0;
+      const err = g[i] - (black ? 0 : 255);
+      const fwd = ltr ? 1 : -1;
+      const add = (xx, yy, f) => { if (xx >= 0 && xx < w && yy < h) g[yy * w + xx] += err * f; };
+      add(x + fwd, y, 7 / 16); add(x - fwd, y + 1, 3 / 16); add(x, y + 1, 5 / 16); add(x + fwd, y + 1, 1 / 16);
+    }
+  }
+  return out;
+}
+function buildRasterGcode(img, opt) {
+  const o = Object.assign({ widthMm: 60, dpi: 254, mode: 'grayscale', power: 60, speed: 3000, invert: false, name: 'image' }, opt || {});
+  const r = rasterize(img, o.widthMm, o.dpi);
+  const heightMm = r.h / r.pxPerMm;
+  if (o.widthMm > LASER_S1_AREA || heightMm > LASER_S1_AREA) throw new Error('Image is larger than the S1 work area (' + LASER_S1_AREA + ' x ' + LASER_S1_AREA + ' mm). Reduce the width.');
+  const offX = (LASER_S1_AREA - o.widthMm) / 2, offY = (LASER_S1_AREA - heightMm) / 2;
+  const sMax = Math.round(o.power / 100 * 1000);
+  const lines = ['; Bedwright raster - ' + o.name, '; ' + o.mode + ', ' + o.dpi + ' DPI, ' + o.widthMm.toFixed(1) + ' x ' + heightMm.toFixed(1) + ' mm, power ' + o.power + '%, speed ' + o.speed + ' mm/min', 'G21', 'G90', 'M5'];
+  const px = 1 / r.pxPerMm;
+  const dither = o.mode === 'dither' ? floydSteinberg(r) : null;
+  for (let row = 0; row < r.h; row++) {
+    const yImg = r.h - 1 - row; // bottom row first
+    const y = offY + (row + 0.5) * px;
+    const ltr = row % 2 === 0;
+    // build runs of equal power
+    const vals = [];
+    for (let k = 0; k < r.w; k++) {
+      const x = ltr ? k : r.w - 1 - k;
+      const i = yImg * r.w + x;
+      let dark = 255 - r.gray[i];
+      if (o.invert) dark = 255 - dark;
+      let s = 0;
+      if (dither) { const burn = o.invert ? !dither[i] : !!dither[i]; s = burn ? sMax : 0; }
+      else s = Math.round(dark / 255 * sMax);
+      vals.push(s);
+    }
+    let k = 0;
+    while (k < r.w) {
+      let j = k;
+      while (j + 1 < r.w && vals[j + 1] === vals[k]) j++;
+      const s = vals[k];
+      if (s > 0) {
+        const xStartIdx = ltr ? k : r.w - k, xEndIdx = ltr ? j + 1 : r.w - 1 - j;
+        const xs = offX + xStartIdx * px, xe = offX + xEndIdx * px;
+        lines.push('G0 X' + xs.toFixed(3) + ' Y' + y.toFixed(3));
+        lines.push('M4 S' + s);
+        lines.push('G1 X' + xe.toFixed(3) + ' Y' + y.toFixed(3) + ' F' + o.speed);
+        lines.push('M5');
+      }
+      k = j + 1;
+    }
+  }
+  lines.push('M5', 'G0 X0 Y0', '; end');
+  return { gcode: lines.join('\n') + '\n', widthMm: o.widthMm, heightMm, pixels: [r.w, r.h] };
+}
+function rasterPreviewCanvas(img, opt, canvas) {
+  const r = rasterize(img, opt.widthMm, Math.min(opt.dpi, 127));
+  canvas.width = r.w; canvas.height = r.h;
+  const ctx = canvas.getContext('2d');
+  const im = ctx.createImageData(r.w, r.h);
+  const dith = opt.mode === 'dither' ? floydSteinberg(r) : null;
+  for (let i = 0; i < r.w * r.h; i++) {
+    let dark = 255 - r.gray[i]; if (opt.invert) dark = 255 - dark;
+    let v;
+    if (dith) { const burn = opt.invert ? !dith[i] : !!dith[i]; v = burn ? 30 : 235; }
+    else v = 235 - dark / 255 * 190;
+    im.data[i * 4] = v * 0.95; im.data[i * 4 + 1] = v * 0.82; im.data[i * 4 + 2] = v * 0.62; im.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
+// ---------- G-code inspection ----------
+function inspectGcode(text) {
+  const res = { lines: 0, bad: [], minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9, maxZ: -1e9, minZ: 1e9, laser: false, extrude: false, sMax: 0 };
+  let x = 0, y = 0, z = 0, abs = true;
+  const ok = /^(G0|G1|G2|G3|G4|G17|G18|G19|G20|G21|G28|G90|G91|G92|G93|G94|M0|M1|M2|M3|M4|M5|M7|M8|M9|M30|M82|M83|M84|M104|M105|M106|M107|M109|M140|M190|M201|M203|M204|M205|M220|M221|M400|M420|M117|T\d+)(?![\d])/i;
+  const raw = text.split(/\r?\n/);
+  for (let n = 0; n < raw.length; n++) {
+    let l = raw[n].replace(/\(.*?\)/g, '').replace(/;.*$/, '').trim();
+    if (!l) continue;
+    res.lines++;
+    if (/^\$/.test(l)) continue;
+    if (!ok.test(l) && !/^[GM]\d/i.test(l)) { res.bad.push((n + 1) + ': ' + l.slice(0, 40)); continue; }
+    if (!/^[GMT]\d+(\.\d+)?/i.test(l)) { res.bad.push((n + 1) + ': ' + l.slice(0, 40)); continue; }
+    const c = /^([GM]\d+)/i.exec(l)[1].toUpperCase();
+    if (c === 'M3' || c === 'M4') res.laser = true;
+    if (c === 'G90') abs = true; if (c === 'G91') abs = false;
+    const p = {};
+    l.replace(/([XYZEFS])\s*(-?\d*\.?\d+)/gi, (m, k, v) => { p[k.toUpperCase()] = parseFloat(v); return m; });
+    if (p.S != null) res.sMax = Math.max(res.sMax, p.S);
+    if (p.E != null && p.E !== 0) res.extrude = true;
+    if (c === 'G92') continue;
+    if (/^G[0-3]$/.test(c)) {
+      const nx = p.X != null ? (abs ? p.X : x + p.X) : x;
+      const ny = p.Y != null ? (abs ? p.Y : y + p.Y) : y;
+      const nz = p.Z != null ? (abs ? p.Z : z + p.Z) : z;
+      res.minX = Math.min(res.minX, nx, x); res.maxX = Math.max(res.maxX, nx, x);
+      res.minY = Math.min(res.minY, ny, y); res.maxY = Math.max(res.maxY, ny, y);
+      res.minZ = Math.min(res.minZ, nz); res.maxZ = Math.max(res.maxZ, nz);
+      x = nx; y = ny; z = nz;
+    }
+  }
+  return res;
+}
+function drawGcodePreview(text, canvas, kind) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = kind === 'ender' ? '#f3f6fb' : '#f1dcb8'; ctx.fillRect(0, 0, W, H);
+  const segs = [];
+  let x = 0, y = 0, abs = true, e = 0, absE = true, power = 0, on = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.replace(/;.*$/, '').trim(); if (!l) continue;
+    const c = (/^(G\d+|M\d+)/i.exec(l) || [''])[0].toUpperCase();
+    if (c === 'G90') abs = true; if (c === 'G91') abs = false;
+    if (c === 'M82') absE = true; if (c === 'M83') absE = false;
+    if (c === 'M5') on = false;
+    const p = {};
+    l.replace(/([XYZEFS])\s*(-?\d*\.?\d+)/gi, (m, k, v) => { p[k.toUpperCase()] = parseFloat(v); return m; });
+    if ((c === 'M3' || c === 'M4') ) { on = (p.S == null ? true : p.S > 0); if (p.S != null) power = p.S; }
+    if (c === 'G92') { if (p.E != null) e = p.E; continue; }
+    if (/^G[0-3]$/.test(c)) {
+      const nx = p.X != null ? (abs ? p.X : x + p.X) : x, ny = p.Y != null ? (abs ? p.Y : y + p.Y) : y;
+      let draw = false, inten = 1;
+      if (kind === 'ender') { if (p.E != null) { const ne = absE ? p.E : e + p.E; draw = c !== 'G0' && ne > e + 1e-6; e = ne; } }
+      else { draw = c !== 'G0' && on; inten = Math.max(0.15, Math.min(1, power / 1000)); }
+      if (draw && (nx !== x || ny !== y)) segs.push([x, y, nx, ny, inten]);
+      else if (draw && c !== 'G1' && c !== 'G0') segs.push([x, y, nx, ny, inten]);
+      x = nx; y = ny;
+    }
+  }
+  if (!segs.length) { ctx.fillStyle = '#6b645c'; ctx.font = '14px sans-serif'; ctx.fillText('No toolpath to preview', 12, 24); return; }
+  let a = 1e9, b = 1e9, cc = -1e9, d = -1e9;
+  segs.forEach(s => { a = Math.min(a, s[0], s[2]); cc = Math.max(cc, s[0], s[2]); b = Math.min(b, s[1], s[3]); d = Math.max(d, s[1], s[3]); });
+  const sc = Math.min((W - 20) / Math.max(cc - a, 0.1), (H - 20) / Math.max(d - b, 0.1));
+  const ox = (W - (cc - a) * sc) / 2 - a * sc, oy = (H + (d + b) * sc) / 2;
+  ctx.lineCap = 'round';
+  const step = Math.max(1, Math.floor(segs.length / 60000));
+  for (let i = 0; i < segs.length; i += step) {
+    const s = segs[i];
+    ctx.strokeStyle = kind === 'ender' ? '#1f4f9a' : 'rgba(60,30,10,' + s[4].toFixed(2) + ')';
+    ctx.lineWidth = kind === 'ender' ? 1 : 1.2;
+    ctx.beginPath(); ctx.moveTo(ox + s[0] * sc, oy - s[1] * sc); ctx.lineTo(ox + s[2] * sc, oy - s[3] * sc); ctx.stroke();
+  }
+}
+
+
+// ---------- My files: UI ----------
+let mfLaserSelection = null; // {name, gcode}
+function setModeFiles() {
+  document.getElementById('laserMode').className = 'mode-tab';
+  document.getElementById('printMode').className = 'mode-tab';
+  document.getElementById('filesMode').className = 'mode-tab active';
+  document.getElementById('laserSection').style.display = 'none';
+  document.getElementById('printSection').style.display = 'none';
+  document.getElementById('filesSection').style.display = 'block';
+  renderMyFiles();
+}
+const _setMode = setMode;
+setMode = function(m) {
+  _setMode(m);
+  document.getElementById('filesMode').className = 'mode-tab';
+  document.getElementById('filesSection').style.display = 'none';
+};
+
+function mfKindOf(file, machine) {
+  const n = file.name.toLowerCase();
+  if (machine === 'laser') {
+    if (n.endsWith('.svg') || file.type === 'image/svg+xml') return 'svg';
+    if (/\.(png|jpe?g|webp)$/.test(n) || /^image\//.test(file.type)) return 'raster';
+    if (/\.(gcode|nc|gc|txt)$/.test(n)) return 'laser-gcode';
+  } else {
+    if (/\.(gcode|gco|g)$/.test(n)) return 'ender-gcode';
+    if (n.endsWith('.stl')) return 'stl';
+  }
+  return null;
+}
+async function mfPick(ev, machine) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const kind = mfKindOf(file, machine);
+  if (!kind) { mfMsg('Unsupported file type: ' + file.name); return; }
+  if (file.size > 25 * 1024 * 1024) { mfMsg('File is too large (over 25 MB).'); return; }
+  try {
+    const item = { id: null, name: file.name.replace(/\.[^.]+$/, ''), fileName: file.name, kind, machine, created: Date.now() };
+    if (kind === 'raster') { item.blob = file; item.img = await loadImageFile(file); }
+    else if (kind === 'stl') { item.blob = file; }
+    else item.text = await file.text();
+    if (kind === 'laser-gcode' || kind === 'ender-gcode') {
+      if (!/[GM]\d/i.test(item.text)) throw new Error('This file does not look like G-code.');
+    }
+    MF.current = item;
+    document.getElementById('mfEditor').style.display = 'block';
+    document.getElementById('mfEditorTitle').textContent = 'New ' + ({ svg: 'SVG (laser)', raster: 'image (laser)', 'laser-gcode': 'G-code (laser)', 'ender-gcode': 'G-code (Ender)', stl: 'STL (Ender)' })[kind];
+    document.getElementById('mfName').value = item.name;
+    document.getElementById('mfLaserVectorOpts').style.display = kind === 'svg' ? 'block' : 'none';
+    document.getElementById('mfLaserRasterOpts').style.display = kind === 'raster' ? 'block' : 'none';
+    document.getElementById('mfSendBtn').style.display = machine === 'laser' ? 'block' : 'none';
+    mfMsg('');
+    mfRebuild();
+    document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { mfMsg(e.message); }
+}
+function mfNum(id, def) { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; }
+function mfRebuild() {
+  const it = MF.current; if (!it) return;
+  const info = document.getElementById('mfInfo');
+  const cv = document.getElementById('mfPreview');
+  try {
+    if (it.kind === 'svg') {
+      const parsed = svgToPaths(it.text, laserTol());
+      if (!parsed.paths.length) throw new Error('No vector shapes found in this SVG.' + (parsed.skippedText ? ' Text was found: convert text to paths in your SVG editor first.' : ''));
+      const width = Math.min(LASER_S1_AREA, Math.max(5, mfNum('mfVecWidth', 60)));
+      const fit = fitPaths(parsed.paths, width, LASER_S1_AREA / 2, LASER_S1_AREA / 2);
+      if (fit.height > LASER_S1_AREA) throw new Error('At this width the design is ' + fit.height.toFixed(1) + ' mm tall, more than the ' + LASER_S1_AREA + ' mm S1 area.');
+      const mode = document.getElementById('mfVecMode').value;
+      const fillables = fit.paths.filter(p => p.closed && p.fill !== false);
+      const lines = mode === 'fill-only' ? fit.paths.filter(p => !(p.closed && p.fill !== false)) : fit.paths;
+      const spacing = Math.max(0.05, mfNum('mfVecSpacing', 0.1)) * (laserQuality === 'fast' ? 2 : 1);
+      it.gcode = buildLaserGcode(lines, { power: mfNum('mfVecPower', 50), speed: mfNum('mfVecSpeed', 3000), name: it.name, fill: mode === 'line' ? [] : fillables, fillSpacing: spacing, passes: Math.max(1, Math.round(mfNum('mfVecPasses', 1))) });
+      it.settings = { width, mode, spacing };
+      document.getElementById('mfSvgNote').textContent = (parsed.skippedText ? 'Note: this SVG contains text elements, which are skipped. Convert text to paths before exporting. ' : '') + (parsed.skippedImage ? 'Note: embedded images are skipped. ' : '') + 'Fill uses shapes that have a fill colour. Uses the ' + laserQuality + ' preset.';
+      drawGcodePreview(it.gcode, cv, 'laser');
+      info.textContent = mfDescribe(it.gcode, 'laser') + '\nSize: ' + width.toFixed(1) + ' x ' + fit.height.toFixed(1) + ' mm';
+    } else if (it.kind === 'raster') {
+      const opt = { widthMm: Math.min(LASER_S1_AREA, Math.max(5, mfNum('mfRasWidth', 60))), dpi: parseInt(document.getElementById('mfRasDpi').value, 10), mode: document.getElementById('mfRasMode').value, invert: document.getElementById('mfRasInvert').value === '1', power: mfNum('mfRasPower', 60), speed: mfNum('mfRasSpeed', 3000), name: it.name };
+      const r = buildRasterGcode(it.img, opt);
+      it.gcode = r.gcode; it.settings = opt;
+      rasterPreviewCanvas(it.img, opt, cv);
+      info.textContent = mfDescribe(it.gcode, 'laser') + '\nSize: ' + r.widthMm.toFixed(1) + ' x ' + r.heightMm.toFixed(1) + ' mm, ' + r.pixels[0] + ' x ' + r.pixels[1] + ' px';
+    } else if (it.kind === 'laser-gcode' || it.kind === 'ender-gcode') {
+      it.gcode = it.text;
+      drawGcodePreview(it.gcode, cv, it.kind === 'ender-gcode' ? 'ender' : 'laser');
+      info.textContent = mfDescribe(it.gcode, it.kind === 'ender-gcode' ? 'ender' : 'laser');
+    } else if (it.kind === 'stl') {
+      const ctx = cv.getContext('2d'); cv.width = 340; cv.height = 240;
+      ctx.fillStyle = '#f3f6fb'; ctx.fillRect(0, 0, 340, 240);
+      ctx.fillStyle = '#1f4f9a'; ctx.font = 'bold 22px sans-serif'; ctx.fillText('STL', 20, 50);
+      ctx.fillStyle = '#1a1612'; ctx.font = '14px sans-serif';
+      ctx.fillText(it.fileName, 20, 80);
+      ctx.fillText((it.blob.size / 1024).toFixed(0) + ' KB', 20, 102);
+      const st = stlInfo(it);
+      info.textContent = st + '\nTo print: download the STL, open Kiri:Moto, choose the Creality Ender 3 device, import the STL, slice, and export .gcode.';
+      if (!document.getElementById('mfKiri')) {
+        const a = document.createElement('a'); a.id = 'mfKiri'; a.className = 'btn-link'; a.href = 'https://grid.space/kiri/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open Kiri:Moto slicer';
+        document.getElementById('mfEditor').appendChild(a);
+      }
+    }
+  } catch (e) { it.gcode = null; info.textContent = 'Error: ' + e.message; }
+}
+function stlInfo(it) {
+  return 'STL model stored on this phone.';
+}
+function mfDescribe(g, machine) {
+  const r = inspectGcode(g);
+  const out = [r.lines + ' G-code lines' + (r.bad.length ? ', ' + r.bad.length + ' unrecognized' : ', all recognized')];
+  if (r.minX < 1e8) out.push('X ' + r.minX.toFixed(1) + ' to ' + r.maxX.toFixed(1) + ', Y ' + r.minY.toFixed(1) + ' to ' + r.maxY.toFixed(1) + ' mm');
+  const lim = machine === 'ender' ? 220 : LASER_S1_AREA;
+  if (r.minX < -0.01 || r.minY < -0.01 || r.maxX > lim + 0.01 || r.maxY > lim + 0.01) out.push('Warning: toolpath goes outside 0-' + lim + ' mm.');
+  else out.push('Inside the ' + lim + ' x ' + lim + ' mm area.');
+  if (machine === 'laser' && r.sMax > 1000) out.push('Warning: S values above 1000.');
+  if (r.bad.length) out.push('First unrecognized: ' + r.bad[0]);
+  return out.join('\n');
+}
+function mfDownloadName(it) {
+  const base = (it.name || 'file').replace(/[^\w\- ]+/g, '').trim().replace(/ /g, '-') || 'file';
+  if (it.kind === 'stl') return base + '.stl';
+  return base + (it.machine === 'ender' ? '.gcode' : '.gcode');
+}
+function mfDownloadCurrent() {
+  const it = MF.current; if (!it) return;
+  it.name = document.getElementById('mfName').value.trim() || it.name;
+  if (it.kind === 'stl') { const a = document.createElement('a'); a.href = URL.createObjectURL(it.blob); a.download = mfDownloadName(it); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return; }
+  if (!it.gcode) { mfMsg('Nothing to download yet.'); return; }
+  bwDownload(it.gcode, mfDownloadName(it));
+}
+async function mfSaveCurrent() {
+  const it = MF.current; if (!it) return;
+  if (it.kind !== 'stl' && !it.gcode) { mfMsg('Nothing to save yet.'); return; }
+  it.name = document.getElementById('mfName').value.trim() || it.name;
+  if (!it.id) it.id = mfId();
+  const rec = { id: it.id, name: it.name, fileName: it.fileName, kind: it.kind, machine: it.machine, created: it.created, settings: it.settings || null, gcode: it.gcode || null, text: it.text || null, blob: it.blob || null };
+  try { await mfPut(rec); mfMsg('Saved "' + it.name + '".'); await renderMyFiles(); }
+  catch (e) { mfMsg('Could not save: ' + e.message); }
+}
+async function mfLoadItem(id) {
+  const it = MF.items.find(x => x.id === id); if (!it) return null;
+  const copy = Object.assign({}, it);
+  if (copy.kind === 'raster' && copy.blob) copy.img = await loadImageFile(copy.blob);
+  return copy;
+}
+async function mfOpenItem(id) {
+  const it = await mfLoadItem(id); if (!it) return;
+  MF.current = it;
+  document.getElementById('mfEditor').style.display = 'block';
+  document.getElementById('mfEditorTitle').textContent = 'Saved file';
+  document.getElementById('mfName').value = it.name;
+  document.getElementById('mfLaserVectorOpts').style.display = it.kind === 'svg' ? 'block' : 'none';
+  document.getElementById('mfLaserRasterOpts').style.display = it.kind === 'raster' ? 'block' : 'none';
+  document.getElementById('mfSendBtn').style.display = it.machine === 'laser' ? 'block' : 'none';
+  if (it.settings) {
+    const s = it.settings;
+    if (it.kind === 'svg') { document.getElementById('mfVecWidth').value = s.width; document.getElementById('mfVecMode').value = s.mode; }
+    if (it.kind === 'raster') { document.getElementById('mfRasWidth').value = s.widthMm; document.getElementById('mfRasDpi').value = s.dpi; document.getElementById('mfRasMode').value = s.mode; document.getElementById('mfRasInvert').value = s.invert ? '1' : '0'; document.getElementById('mfRasPower').value = s.power; document.getElementById('mfRasSpeed').value = s.speed; }
+  }
+  mfRebuild();
+  document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function mfDownloadItem(id) {
+  const it = await mfLoadItem(id); if (!it) return;
+  MF.current = it; mfDownloadCurrent();
+}
+async function mfRenameItem(id) {
+  const it = MF.items.find(x => x.id === id); if (!it) return;
+  const n = prompt('New name', it.name);
+  if (n && n.trim()) { it.name = n.trim().slice(0, 60); await mfPut(it); await renderMyFiles(); }
+}
+async function mfDeleteItem(id) {
+  const it = MF.items.find(x => x.id === id); if (!it) return;
+  if (!confirm('Delete "' + it.name + '" from this phone?')) return;
+  await mfDelete(id);
+  if (MF.current && MF.current.id === id) { MF.current = null; document.getElementById('mfEditor').style.display = 'none'; }
+  await renderMyFiles();
+}
+async function mfSelectForLaser(id) {
+  const it = await mfLoadItem(id); if (!it || !it.gcode) return;
+  mfLaserSelection = { name: it.name, gcode: it.gcode };
+  document.getElementById('mfSendName').textContent = it.name;
+  document.getElementById('mfLaserSend').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function mfUseForLaser() {
+  const it = MF.current;
+  if (!it || !it.gcode || it.machine !== 'laser') { mfMsg('No laser G-code to send.'); return; }
+  mfLaserSelection = { name: document.getElementById('mfName').value.trim() || it.name, gcode: it.gcode };
+  document.getElementById('mfSendName').textContent = mfLaserSelection.name;
+  document.getElementById('mfLaserSend').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function mfLaserStart() {
+  if (!mfLaserSelection) { laserLog('Choose a file first (Use with Send to laser).'); return; }
+  if (!confirm('Start "' + mfLaserSelection.name + '"? Wear goggles, keep ventilation on, and stay with the laser.')) return;
+  await laserStream(gcodeToLines(mfLaserSelection.gcode), 'Running ' + mfLaserSelection.name);
+}
+function gcodeToLines(g) { return g.split(/\r?\n/).map(l => l.replace(/\(.*?\)/g, '').replace(/;.*$/, '').trim()).filter(l => l.length); }
+
+async function renderMyFiles() {
+  const list = document.getElementById('mfList'); if (!list) return;
+  try { MF.items = await mfAll(); } catch (e) { list.textContent = 'Storage is not available in this browser.'; return; }
+  MF.items.sort((a, b) => b.created - a.created);
+  if (!MF.items.length) { list.innerHTML = '<p class="note">No saved files yet.</p>'; return; }
+  list.innerHTML = '';
+  const labels = { svg: 'SVG', raster: 'Image', 'laser-gcode': 'Laser G-code', 'ender-gcode': 'Ender G-code', stl: 'STL' };
+  MF.items.forEach(it => {
+    const row = document.createElement('div');
+    row.className = 'mf-row';
+    const title = document.createElement('div');
+    title.className = 'mf-title';
+    title.textContent = it.name + ' ';
+    const tag = document.createElement('span'); tag.className = 'mf-tag'; tag.textContent = (it.machine === 'ender' ? 'Ender · ' : 'Laser · ') + labels[it.kind];
+    title.appendChild(tag);
+    row.appendChild(title);
+    const btns = document.createElement('div'); btns.className = 'mf-btns';
+    const mk = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; b.className = cls || 'btn-secondary'; b.onclick = fn; btns.appendChild(b); };
+    mk('Open', () => mfOpenItem(it.id));
+    mk('Download', () => mfDownloadItem(it.id));
+    if (it.machine === 'laser') mk('Send', () => mfSelectForLaser(it.id));
+    mk('Rename', () => mfRenameItem(it.id));
+    mk('Delete', () => mfDeleteItem(it.id), 'btn-danger');
+    row.appendChild(btns);
+    list.appendChild(row);
+  });
+}
+
+// mirror connection status and log to the My files sender panel
+(function() {
+  const s1 = document.getElementById('laserConnStatus'), s2 = document.getElementById('laserConnStatus2');
+  const l1 = document.getElementById('laserLog'), l2 = document.getElementById('laserLog2');
+  const sync = () => {
+    if (s2) s2.textContent = s1.textContent;
+    if (l2) { l2.textContent = l1.textContent; l2.scrollTop = l2.scrollHeight; }
+    ['Frame', 'Start', 'Hold', 'Resume', 'Stop'].forEach(k => {
+      const a = document.getElementById('btnLaser' + k), b = document.getElementById('btnLaser' + k + '2');
+      if (a && b) b.disabled = a.disabled;
+    });
+  };
+  new MutationObserver(sync).observe(s1, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(sync).observe(l1, { childList: true, characterData: true, subtree: true });
+  ['Frame', 'Start', 'Hold', 'Resume', 'Stop'].forEach(k => { const a = document.getElementById('btnLaser' + k); if (a) new MutationObserver(sync).observe(a, { attributes: true }); });
+  setInterval(sync, 1000);
+})();
+
+// framing and job lines for the My files sender: use selected file when on My files
+const _laserJobLines = laserJobLines;
+laserJobLines = function() {
+  if (document.getElementById('filesSection').style.display !== 'none') {
+    if (!mfLaserSelection) throw new Error('Choose a file first (Use with Send to laser).');
+    return gcodeToLines(mfLaserSelection.gcode);
+  }
+  return _laserJobLines();
+};
+
+// ---------- Laser design preview ----------
+function refreshLaserPreview() {
+  const cv = document.getElementById('laserPreview');
+  if (!cv || !selectedLaser) return;
+  try {
+    const g = generatePaths(selectedLaser, document.getElementById('laserText').value.trim());
+    drawGcodePreview(g, cv, 'laser');
+  } catch (e) { console.warn(e); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const t = document.getElementById('laserText');
+  if (t) t.addEventListener('input', refreshLaserPreview);
+});
+loadOutlineFont().then(() => { refreshLaserPreview(); renderLaserPhotos(); });
 
 renderLaserCats();
 renderLaserPhotos();
