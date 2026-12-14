@@ -38,3 +38,15 @@ Ender mode shows PLA job cards (downloadable .txt), links to each model's Printa
 An experimental GRBL sender uses Web Serial, or WebUSB with a CH340 driver when Web Serial is missing. It needs a USB OTG data cable and has not been tested on real hardware.
 
 Design thumbnails are generated from each design's own toolpath and served from img/.
+
+## Higher quality files
+
+- **Laser:** Quality (default) and Fast presets. Quality uses finer arc and Bezier segmentation (about 0.01 mm tolerance; Fast about 0.06 mm). Names and text are drawn from real DejaVu Sans Bold outlines instead of block letters. "Fill closed shapes with hatch lines" engraves the inside of closed shapes (0.1 mm line spacing in Quality, at least 0.2 mm in Fast). Output stays GRBL for the Acmer S1: G21, G90, M4 dynamic power, S0-S1000, M5 between paths.
+- **Ender name keychain:** Fine (0.12 mm layers), Standard (0.2 mm, default) and Draft (0.28 mm). Letter outlines are smoother (text mask at 30 px/mm plus outline perimeters). Start script is the stock Ender 3 start with purge lines and no G29/M420, so it is safe without auto bed leveling. 200 C nozzle, 60 C bed, 5 mm Bowden retraction.
+
+## My files (import)
+
+- **Laser:** import SVG (converted to vector engrave G-code, with fill, width, power, speed, line spacing and passes), PNG/JPG (raster engrave in grayscale or Floyd-Steinberg dither, with width, DPI, invert, power and speed), or a ready .gcode/.nc file.
+- **Ender:** import .gcode to save and download for the microSD card. STL files are stored and downloaded, with steps to slice them in Kiri:Moto (no in-browser slicing).
+- Saved files stay on the device (IndexedDB), with rename and delete. Laser files can be downloaded or used with the experimental Send to laser panel.
+- SVG `<text>` and embedded images are skipped; convert text to paths first.
