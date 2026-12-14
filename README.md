@@ -26,3 +26,15 @@ Open index.html on your phone (Safari works). Pick design/material, enter option
 Always test on scrap. Wear appropriate safety gear for lasers. Follow Ember resin safety rules.
 
 **Note:** Paths are centered ~35,35 mm for the small Acmer S1 work area. Adjust origin/offset in your sender if needed. Letter outlines are simplified stick/block style for common initials.
+
+## Live app
+https://bedwright.vercel.app
+
+## 3D Print: Ender 3 / Ender 3 Pro
+The 3D Print tab has a printer choice: Ember (resin, unchanged) and Ender 3 / Ender 3 Pro (filament, 220 x 220 x 250 mm, 0.4 mm nozzle, Bowden, PLA, glass bed).
+Ender mode shows PLA job cards (downloadable .txt), links to each model's Printables files page for the STL, an "Open in slicer" link to Kiri:Moto, a browser generator for flat name-keychain G-code, and Android printing help (microSD + USB-C card reader, or Octo4a over USB OTG).
+
+## Laser: send over USB (experimental)
+An experimental GRBL sender uses Web Serial, or WebUSB with a CH340 driver when Web Serial is missing. It needs a USB OTG data cable and has not been tested on real hardware.
+
+Design thumbnails are generated from each design's own toolpath and served from img/.
