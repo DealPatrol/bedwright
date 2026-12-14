@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Bedwright — Photo Job Cards</title>
+<title>Bedwright — Acmer S1 Laser &amp; Ender 3 / Ember 3D Print Job Cards</title>
+<meta name="description" content="Phone-friendly workshop tool: Acmer S1 laser engraving designs with GRBL G-code export, plus 3D print job cards for the Creality Ender 3 / Ender 3 Pro and the Autodesk Ember.">
+<meta name="theme-color" content="#1a1612">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon.png">
 <style>
   :root {
     --bg: #f7f4ef;
@@ -47,6 +51,34 @@
   .cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
   .cat-tab { padding: 8px 14px; border-radius: 20px; background: #f0ece6; font-size: 13px; white-space: nowrap; border: none; }
   .cat-tab.active { background: var(--ink); color: white; }
+
+  /* Bedwright additions */
+  .printer-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .printer-tab { flex: 1; padding: 12px 8px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-weight: 500; font-size: 15px; cursor: pointer; margin-top: 0; }
+  .printer-tab.active { background: var(--brass); color: white; }
+  .spec-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.5; }
+  .spec-list li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid #f0ece6; padding: 6px 0; }
+  .spec-list li span:first-child { color: var(--muted); }
+  .spec-list li span:last-child { text-align: right; font-weight: 500; }
+  .btn-secondary { background: #f0ece6; color: var(--ink); }
+  .btn-danger { background: #a3261c; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row button { flex: 1; }
+  a.btn-link { display: block; width: 100%; box-sizing: border-box; padding: 16px; background: var(--ink); color: white; border-radius: 12px; font-size: 17px; font-weight: 600; margin-top: 8px; text-align: center; text-decoration: none; }
+  a.btn-link.secondary { background: #f0ece6; color: var(--ink); }
+  .help h3 { font-size: 16px; margin: 14px 0 4px; }
+  .help ol, .help ul { margin: 4px 0 0 18px; padding: 0; font-size: 14px; line-height: 1.5; }
+  .help p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  .safety { border-left: 4px solid #a3261c; }
+  .safety h3 { margin: 0 0 4px; font-size: 16px; }
+  .exp-badge { display: inline-block; background: #fff3cd; color: #7a5b00; border: 1px solid #e6cf7a; border-radius: 8px; font-size: 11px; font-weight: 600; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+  .laser-send { margin-top: 14px; border-top: 1px solid #f0ece6; padding-top: 10px; }
+  .laser-send h3 { font-size: 16px; margin: 0 0 4px; }
+  #laserLog, #enderGcodeInfo { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #1a1612; color: #e8e2d8; border-radius: 10px; padding: 8px; height: 110px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
+  .status-pill { font-size: 13px; font-weight: 600; margin-top: 6px; }
+  button:disabled { opacity: 0.45; }
+  .small-label { font-size: 13px; font-weight: 500; margin: 10px 0 6px; display: block; }
+  canvas.preview { width: 100%; max-width: 320px; display: block; margin: 8px auto 0; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -56,7 +88,7 @@
 
 <div class="mode-tabs">
   <div class="mode-tab active" id="laserMode" onclick="setMode('laser')">Laser (Acmer)</div>
-  <div class="mode-tab" id="printMode" onclick="setMode('print')">3D Print (Ember)</div>
+  <div class="mode-tab" id="printMode" onclick="setMode('print')">3D Print</div>
 </div>
 
 <div id="laserSection">
@@ -74,10 +106,35 @@
     <input type="text" id="laserText" placeholder="Name or initial (A-Z)">
     <button onclick="generateLaser()">Generate G-code for this design</button>
     <p class="note">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
+
+    <p class="note"><strong>Acmer S1 defaults:</strong> small diode laser, GRBL controller, USB only (CH340 USB-serial chip). Designs are placed around X35 Y35 mm. Each design card shows its power (%) and speed (mm/min). Send the .gcode with LaserGRBL or LightBurn on a computer, or try the experimental sender below.</p>
+    <div class="laser-send" id="laserSend">
+      <h3>Send to laser (USB) <span class="exp-badge">EXPERIMENTAL</span></h3>
+      <p class="note">Streams this design's G-code to a GRBL laser over USB at 115200 baud. Needs a <strong>USB OTG data cable</strong> (a charge-only cable will not work) and Chrome. Not tested on real hardware. If it does not connect, download the .gcode and use a G-code sender app over USB OTG.</p>
+      <button id="btnLaserConnect" onclick="laserConnect()">Connect laser</button>
+      <div class="status-pill" id="laserConnStatus">Not connected</div>
+      <div class="btn-row">
+        <button class="btn-secondary" id="btnLaserFrame" onclick="laserFrame()" disabled>Frame (laser off)</button>
+        <button id="btnLaserStart" onclick="laserStart()" disabled>Start</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn-secondary" id="btnLaserHold" onclick="laserHold()" disabled>Pause (hold)</button>
+        <button class="btn-secondary" id="btnLaserResume" onclick="laserResume()" disabled>Resume</button>
+        <button class="btn-danger" id="btnLaserStop" onclick="laserStop()" disabled>Stop</button>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; margin-top:10px; font-size:14px;"><input type="checkbox" id="laserFrameLow" style="width:auto;"> Use minimum power (S1) instead of laser off while framing</label>
+      <div id="laserLog" aria-live="polite"></div>
+    </div>
   </div>
 </div>
 
 <div id="printSection" style="display:none;">
+  <div class="printer-tabs" id="printerTabs">
+    <button class="printer-tab active" id="printerEmber" onclick="setPrinter('ember')">Ember (resin)</button>
+    <button class="printer-tab" id="printerEnder" onclick="setPrinter('ender')">Ender 3 / Ender 3 Pro</button>
+  </div>
+
+  <div id="emberMode">
   <div class="card">
     <label>Pick a model to print</label>
     <div class="photo-grid" id="printPhotos"></div>
@@ -90,33 +147,122 @@
     <button onclick="generatePrintJob()">Create Ember job card</button>
     <p class="note">Ember needs a sliced .tar.gz (PNG layers + settings). This card records the job. Slice the matching STL in Print Studio or upload to emberprinter.com, then send to the printer.</p>
   </div>
+  </div>
+
+  <div id="enderMode" style="display:none;">
+    <div class="card">
+      <label>Printer profile</label>
+      <h3 style="margin:4px 0;">Ender 3 / Ender 3 Pro</h3>
+      <ul class="spec-list">
+        <li><span>Bed size</span><span>220 × 220 × 250 mm</span></li>
+        <li><span>Nozzle</span><span>0.4 mm</span></li>
+        <li><span>Extruder</span><span>Bowden</span></li>
+        <li><span>Filament</span><span>PLA, 1.75 mm</span></li>
+        <li><span>Bed surface</span><span>Glass</span></li>
+      </ul>
+      <p class="note"><strong>Glass bed adhesion:</strong> clean the glass (for example with isopropyl alcohol) so it is free of dust and fingerprints. If prints still lift, a thin layer of glue stick on the glass helps. Use a bed temperature around 60 °C for PLA.</p>
+    </div>
+
+    <div class="card">
+      <label>Pick a model to print</label>
+      <div class="photo-grid" id="enderPhotos"></div>
+      <p class="note">Pictures are simple illustrations, not photos of the models. Open the model's source page to see the real model.</p>
+    </div>
+
+    <div class="card" id="enderDetails" style="display:none;">
+      <img id="enderSelectedImg" style="width:100%; border-radius:12px; max-height:220px; object-fit:cover;" alt="">
+      <h3 id="enderSelectedName" style="margin:10px 0 4px;"></h3>
+      <p class="note" id="enderSelectedDesc"></p>
+      <ul class="spec-list" id="enderJobCard"></ul>
+      <button onclick="downloadEnderCard()">Download job card (.txt)</button>
+      <a class="btn-link secondary" id="enderStlLink" href="#" target="_blank" rel="noopener">Download STL (model files page)</a>
+      <a class="btn-link" id="enderSlicerLink" href="https://grid.space/kiri/" target="_blank" rel="noopener">Open in slicer (Kiri:Moto)</a>
+      <p class="note" id="enderSourceNote"></p>
+      <p class="note"><strong>On your phone:</strong> 1) Tap "Download STL" to open the model's files page and download the .stl. 2) Tap "Open in slicer". Kiri:Moto runs in the browser. 3) In Kiri:Moto pick the <strong>Creality Ender 3</strong> device, import the STL, slice, and export the .gcode. Kiri:Moto links cannot pre-load a model or device, so those two picks are manual.</p>
+    </div>
+
+    <div class="card" id="enderNameCard">
+      <label>Make a name keychain G-code in the browser</label>
+      <p class="note">Builds a flat keychain: a rounded plate with a ring hole, with your name raised on top. It writes Ender 3 G-code directly, no slicer needed. Letters A–Z, 0–9, space and hyphen, up to 10 characters.</p>
+      <span class="small-label">Name</span>
+      <input type="text" id="enderNameText" maxlength="10" value="COLE" autocapitalize="characters">
+      <div class="row" style="margin-top:8px;">
+        <div><span class="small-label">Plate length (mm)</span><input type="number" id="enderPlateLen" min="40" max="120" value="60"></div>
+        <div><span class="small-label">Plate width (mm)</span><input type="number" id="enderPlateWid" min="15" max="50" value="22"></div>
+      </div>
+      <canvas class="preview" id="enderPreview" width="320" height="150"></canvas>
+      <button onclick="makeEnderNameGcode()">Generate Ender G-code (.gcode)</button>
+      <div class="note" id="enderGcodeInfo" style="display:none;"></div>
+      <p class="note">Settings: nozzle 200 °C, bed 60 °C, 0.2 mm layers, 0.45 mm lines, solid fill, 50 mm/s printing, 20 mm/s first layer, Bowden retraction 5 mm at 45 mm/s. Check the first layer and watch the print.</p>
+    </div>
+
+    <div class="card help" id="androidHelp">
+      <label>Print from your Android phone</label>
+      <h3>Option 1: microSD card + USB-C card reader</h3>
+      <ol>
+        <li>Slice the model (Kiri:Moto in Chrome, or the name keychain generator above) and save the .gcode file.</li>
+        <li>Plug a USB-C card reader into the phone and put the printer's microSD card in the reader.</li>
+        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older Ender 3 screens may shorten long names.</li>
+        <li>Put the card in the Ender, then use the screen knob: Print from TF (or SD) and pick the file.</li>
+      </ol>
+      <h3>Option 2: Octo4a over USB OTG</h3>
+      <ol>
+        <li>Install Octo4a, a free Android app that runs OctoPrint on the phone.</li>
+        <li>Connect the phone to the Ender's USB port with a USB OTG cable.</li>
+        <li>Start the OctoPrint server in Octo4a, then open its address in Chrome on the phone to upload the .gcode and start the print.</li>
+      </ol>
+      <p>Keep the phone charged while it runs the server.</p>
+    </div>
+
+    <div class="card help safety">
+      <h3>3D printer safety</h3>
+      <ul>
+        <li>The nozzle and bed get hot (about 200 °C and 60 °C). Do not touch them while heating or printing.</li>
+        <li>Print in a ventilated room.</li>
+        <li>Watch the first layer, and check on the print now and then. Do not leave it running unattended for long periods.</li>
+        <li>Turn the printer off and let it cool before maintenance.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+
+<div class="card help safety" id="laserSafety">
+  <h3>Laser safety</h3>
+  <ul style="margin:4px 0 0 18px; padding:0; font-size:14px; line-height:1.5;">
+    <li>Wear laser safety goggles rated for your laser's wavelength, and keep others and pets away.</li>
+    <li>Use ventilation or work outdoors. Engraving makes smoke and fumes.</li>
+    <li>Stay with the laser while it is running. Never leave it unattended.</li>
+    <li>Keep anything flammable away from the work area and have a way to put out a fire.</li>
+    <li>Only engrave materials that are safe for lasers.</li>
+  </ul>
 </div>
 
 <script>
 const laserDesigns = [
-  { cat: "Monograms", name: "Circle Monogram", img: "https://sugartreegallery.com/cdn/shop/products/stan2_1600x.jpg?v=1611623342", desc: "Classic circle initial with flourishes", power: 55, speed: 4500, type: "circle" },
-  { cat: "Monograms", name: "Laurel Wreath", img: "https://charlieandpine.com/cdn/shop/files/Cutting_Board_-_Charlie_and_Pine_7.png?v=1790277133&width=800", desc: "Wreath monogram with family name", power: 50, speed: 5000, type: "wreath" },
-  { cat: "Monograms", name: "Floral Wreath", img: "https://i.etsystatic.com/5663117/r/il/88a9ba/4325972724/il_fullxfull.4325972724_2o6y.jpg", desc: "Delicate floral wreath initial", power: 45, speed: 5500, type: "floral" },
-  { cat: "Monograms", name: "Simple Initial", img: "https://craftgineer.com/blog/custom-monograms-laser-engraving/hero-v2.webp", desc: "Clean three-letter monogram", power: 60, speed: 4000, type: "initial" },
-  { cat: "Geometric", name: "Honeycomb Pattern", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Hexagonal honeycomb tiling", power: 40, speed: 6000, type: "honeycomb" },
-  { cat: "Geometric", name: "Sunburst Rays", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Radial sunburst pattern", power: 50, speed: 5000, type: "sunburst" },
-  { cat: "Geometric", name: "Chevron Stripes", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Zigzag chevron lines", power: 45, speed: 5500, type: "chevron" },
-  { cat: "Geometric", name: "Simple Mandala", img: "https://image-res.xtool.com/resource/xtool/community/attachment/xtool-community/3bb99508-0e0b-4bb3-a558-be0c8613db93", desc: "Concentric mandala with rays", power: 40, speed: 4000, type: "mandala" },
-  { cat: "Nature", name: "Mountain Scene", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Mountain range line art", power: 50, speed: 5000, type: "mountain" },
-  { cat: "Nature", name: "Pine Trees", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Row of simple pine trees", power: 55, speed: 4500, type: "trees" },
-  { cat: "Nature", name: "Ocean Wave", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Flowing wave pattern", power: 45, speed: 5500, type: "wave" },
-  { cat: "Nature", name: "Paw Print", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Simple paw print", power: 50, speed: 5000, type: "paw" },
-  { cat: "Nature", name: "Daisy Flower", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Single daisy bloom", power: 45, speed: 5000, type: "flower" },
-  { cat: "Symbols", name: "Heart Outline", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Classic heart shape", power: 50, speed: 5000, type: "heart" },
-  { cat: "Symbols", name: "Five Point Star", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Star polygon", power: 55, speed: 4500, type: "star" },
-  { cat: "Symbols", name: "Compass Rose", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Simple compass with directions", power: 50, speed: 4800, type: "compass" },
-  { cat: "Symbols", name: "Cross", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Memorial or decorative cross", power: 55, speed: 4500, type: "cross" },
-  { cat: "Keychains", name: "Name Keychain", img: "https://storage-us.atomm.com/resource/xtool/community/community/blog/548d3912-e272-455a-afdb-e8e86b266600.jpg", desc: "Personalized name keychain", power: 50, speed: 6000, type: "keychain" },
-  { cat: "Keychains", name: "Heart Keychain", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Heart with loop", power: 50, speed: 5500, type: "heartkey" },
-  { cat: "Holiday", name: "Snowflake", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Winter snowflake", power: 45, speed: 6000, type: "snowflake" },
-  { cat: "Holiday", name: "Ornament", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Round ornament with pattern", power: 45, speed: 5500, type: "ornament" },
-  { cat: "Frames", name: "Decorative Border", img: "https://cdn.vectorink.io/img/laser-engraving-ideas.png", desc: "Rectangular frame with corners", power: 40, speed: 5000, type: "border" },
-  { cat: "Signs", name: "Family Sign", img: "https://leftcoastoriginal.com/cdn/shop/products/il_fullxfull.883139458_cfnf.jpg?v=1571735122&width=1024", desc: "Last name banner", power: 55, speed: 4500, type: "sign" }
+  { cat: "Monograms", name: "Circle Monogram", img: "img/laser-circle-monogram.png", desc: "Classic circle initial with flourishes", power: 55, speed: 4500, type: "circle" },
+  { cat: "Monograms", name: "Laurel Wreath", img: "img/laser-laurel-wreath.png", desc: "Wreath monogram with family name", power: 50, speed: 5000, type: "wreath" },
+  { cat: "Monograms", name: "Floral Wreath", img: "img/laser-floral-wreath.png", desc: "Delicate floral wreath initial", power: 45, speed: 5500, type: "floral" },
+  { cat: "Monograms", name: "Simple Initial", img: "img/laser-simple-initial.png", desc: "Clean three-letter monogram", power: 60, speed: 4000, type: "initial" },
+  { cat: "Geometric", name: "Honeycomb Pattern", img: "img/laser-honeycomb-pattern.png", desc: "Hexagonal honeycomb tiling", power: 40, speed: 6000, type: "honeycomb" },
+  { cat: "Geometric", name: "Sunburst Rays", img: "img/laser-sunburst-rays.png", desc: "Radial sunburst pattern", power: 50, speed: 5000, type: "sunburst" },
+  { cat: "Geometric", name: "Chevron Stripes", img: "img/laser-chevron-stripes.png", desc: "Zigzag chevron lines", power: 45, speed: 5500, type: "chevron" },
+  { cat: "Geometric", name: "Simple Mandala", img: "img/laser-simple-mandala.png", desc: "Concentric mandala with rays", power: 40, speed: 4000, type: "mandala" },
+  { cat: "Nature", name: "Mountain Scene", img: "img/laser-mountain-scene.png", desc: "Mountain range line art", power: 50, speed: 5000, type: "mountain" },
+  { cat: "Nature", name: "Pine Trees", img: "img/laser-pine-trees.png", desc: "Row of simple pine trees", power: 55, speed: 4500, type: "trees" },
+  { cat: "Nature", name: "Ocean Wave", img: "img/laser-ocean-wave.png", desc: "Flowing wave pattern", power: 45, speed: 5500, type: "wave" },
+  { cat: "Nature", name: "Paw Print", img: "img/laser-paw-print.png", desc: "Simple paw print", power: 50, speed: 5000, type: "paw" },
+  { cat: "Nature", name: "Daisy Flower", img: "img/laser-daisy-flower.png", desc: "Single daisy bloom", power: 45, speed: 5000, type: "flower" },
+  { cat: "Symbols", name: "Heart Outline", img: "img/laser-heart-outline.png", desc: "Classic heart shape", power: 50, speed: 5000, type: "heart" },
+  { cat: "Symbols", name: "Five Point Star", img: "img/laser-five-point-star.png", desc: "Star polygon", power: 55, speed: 4500, type: "star" },
+  { cat: "Symbols", name: "Compass Rose", img: "img/laser-compass-rose.png", desc: "Simple compass with directions", power: 50, speed: 4800, type: "compass" },
+  { cat: "Symbols", name: "Cross", img: "img/laser-cross.png", desc: "Memorial or decorative cross", power: 55, speed: 4500, type: "cross" },
+  { cat: "Keychains", name: "Name Keychain", img: "img/laser-name-keychain.png", desc: "Personalized name keychain", power: 50, speed: 6000, type: "keychain" },
+  { cat: "Keychains", name: "Heart Keychain", img: "img/laser-heart-keychain.png", desc: "Heart with loop", power: 50, speed: 5500, type: "heartkey" },
+  { cat: "Holiday", name: "Snowflake", img: "img/laser-snowflake.png", desc: "Winter snowflake", power: 45, speed: 6000, type: "snowflake" },
+  { cat: "Holiday", name: "Ornament", img: "img/laser-ornament.png", desc: "Round ornament with pattern", power: 45, speed: 5500, type: "ornament" },
+  { cat: "Frames", name: "Decorative Border", img: "img/laser-decorative-border.png", desc: "Rectangular frame with corners", power: 40, speed: 5000, type: "border" },
+  { cat: "Signs", name: "Family Sign", img: "img/laser-family-sign.png", desc: "Last name banner", power: 55, speed: 4500, type: "sign" }
 ];
 
 const printModels = [
@@ -124,7 +270,7 @@ const printModels = [
   { name: "Name Keychain", img: "https://cdn.shopify.com/s/files/1/0255/7539/1341/files/Why_Every_Maker_Needs_a_Custom_3D_Printed_Keychain_in_Their_Collection.png?v=1772815614", desc: "Custom name keychain", layer: 50, exposure: 2.75 },
   { name: "Dragon Keychain", img: "https://media.printables.com/media/prints/560619/images/4798336_3296a48c-b066-47a8-b9db-4bf79bd5bc39_7a4e563c-566e-44cd-b9c5-bb2517f80f3c/thumbs/inside/1280x960/jpg/img_20231004_181534.webp", desc: "Articulated dragon keychain", layer: 50, exposure: 2.5 },
   { name: "Cat Keychain", img: "https://pic2-cdn.creality.com/crealityCloud/upload/cc4d8f176227388c33102c3d6c804aec.webp?x-oss-process=image/resize,h_600,w_800,m_fill/ignore-error,1", desc: "Cute cat keychain", layer: 50, exposure: 2.5 },
-  { name: "Geometric Keychain", img: "http://siraya.tech/cdn/shop/articles/3D_Printed_Keychain_Guide_e924eb6b-8f61-47e9-bf24-7849fa09dac8.png?v=1778669362", desc: "Colorful geometric keychains", layer: 50, exposure: 2.75 }
+  { name: "Geometric Keychain", img: "img/print-geometric-keychain.png", desc: "Colorful geometric keychains", layer: 50, exposure: 2.75 }
 ];
 
 let selectedLaser = null;
@@ -506,6 +652,545 @@ function generatePrintJob() {
   a.click();
   alert(`Job card for "${m.name}" downloaded. Slice and send to Ember.`);
 }
+
+
+// ===== Bedwright additions: Ender mode, name-keychain G-code, experimental laser sender =====
+function bwDownload(text, filename) {
+  const blob = new Blob([text], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+let printerChoice = 'ember';
+function setPrinter(p) {
+  printerChoice = p;
+  document.getElementById('printerEmber').className = 'printer-tab' + (p === 'ember' ? ' active' : '');
+  document.getElementById('printerEnder').className = 'printer-tab' + (p === 'ender' ? ' active' : '');
+  document.getElementById('emberMode').style.display = p === 'ember' ? 'block' : 'none';
+  document.getElementById('enderMode').style.display = p === 'ender' ? 'block' : 'none';
+}
+
+const enderModels = [
+  { name: "Flamingo Keychain", img: "img/print-flamingo-keychain.png", desc: "Flamingo keychain by Henrique Tinoco on Printables.", source: "Printables: Flamingo keychain by Henrique Tinoco", files: "https://www.printables.com/model/264766-flamingo-keychain/files", stl: "flamingo_keychain.stl", supports: "Check the model in the slicer preview" },
+  { name: "Name Keychain", img: "img/print-name-keychain.png", desc: "Name keychain with custom text, on Printables. Or make one with the generator below.", source: "Printables: Name Keychain - Custom Text Keyring by Layerwork", files: "https://www.printables.com/model/1941724-name-keychain-custom-text-keyring-personalised-gif/files", stl: "name_keychain.stl", supports: "Check the model in the slicer preview" },
+  { name: "Dragon Keychain", img: "img/print-dragon-keychain.png", desc: "Bone dragon keychain by Liam3dPrints on Printables. The author says it needs no supports.", source: "Printables: bone dragon keychain by Liam3dPrints", files: "https://www.printables.com/model/560619-bone-dragon-keychain/files", stl: "Bone dragon 1 / 3 / 5 / 10 (.stl)", supports: "None needed (per model author)" },
+  { name: "Cat Keychain", img: "img/print-cat-keychain.png", desc: "Cali Cat keychain by CUBE3DWORLD on Printables.", source: "Printables: Cali Cat Keychain by CUBE3DWORLD", files: "https://www.printables.com/model/172145-cali-cat-keychain/files", stl: "Cali_Cat_Keychain.stl", supports: "None needed (per model page)" },
+  { name: "Geometric Keychain", img: "img/print-geometric-keychain.png", desc: "Geometric heart keychain by Nolan3D on Printables. The model page lists no supports.", source: "Printables: Geometric Heart Keychain by Nolan3D", files: "https://www.printables.com/model/767165-geometric-heart-keychain/files", stl: "Geometric Heart Keychain.stl", supports: "None (per model page)" }
+];
+let selectedEnder = null;
+
+const ENDER_PLA = [
+  ["Printer", "Ender 3 / Ender 3 Pro"],
+  ["Filament", "PLA 1.75 mm"],
+  ["Nozzle", "200 °C (0.4 mm nozzle)"],
+  ["Bed", "60 °C (glass)"],
+  ["Layer height", "0.2 mm"],
+  ["Infill", "20%"],
+  ["Print speed", "50 mm/s"],
+  ["Retraction", "5 mm at 45 mm/s (Bowden)"],
+  ["First layer", "0.2 mm high, 20 mm/s, bed 60 °C"]
+];
+
+function enderRows(m) {
+  return ENDER_PLA.concat([["Supports", m.supports], ["STL file", m.stl], ["Source", m.source]]);
+}
+
+function renderEnderPhotos() {
+  const grid = document.getElementById('enderPhotos');
+  grid.innerHTML = '';
+  enderModels.forEach(m => {
+    const card = document.createElement('div');
+    card.className = 'photo-card' + (selectedEnder === m ? ' active' : '');
+    card.innerHTML = '<img src="' + m.img + '" alt="' + m.name + ' illustration"><div class="label">' + m.name + '</div><div class="settings-badge">PLA</div>';
+    card.onclick = () => {
+      selectedEnder = m;
+      document.getElementById('enderSelectedImg').src = m.img;
+      document.getElementById('enderSelectedName').textContent = m.name;
+      document.getElementById('enderSelectedDesc').textContent = m.desc;
+      document.getElementById('enderJobCard').innerHTML = enderRows(m).map(r => '<li><span>' + r[0] + '</span><span>' + r[1] + '</span></li>').join('');
+      document.getElementById('enderStlLink').href = m.files;
+      document.getElementById('enderSourceNote').textContent = 'STL source: ' + m.source + '. The files page lists ' + m.stl + '. Free download from the model page.';
+      document.getElementById('enderDetails').style.display = 'block';
+      renderEnderPhotos();
+    };
+    grid.appendChild(card);
+  });
+}
+
+function downloadEnderCard() {
+  if (!selectedEnder) return;
+  const m = selectedEnder;
+  const lines = ['Bedwright Ender 3 / Ender 3 Pro Job Card', 'Model: ' + m.name];
+  enderRows(m).forEach(r => lines.push(r[0] + ': ' + r[1]));
+  lines.push('', 'Glass bed: clean the glass before printing. If prints lift, add a thin layer of glue stick.',
+    '', 'Next steps:',
+    '1. Download the STL from ' + m.files,
+    '2. Slice it in Kiri:Moto (https://grid.space/kiri/) with the Creality Ender 3 device and export .gcode',
+    '3. Copy the .gcode to the microSD card (USB-C card reader) or print through Octo4a over USB OTG',
+    '', 'Safety: nozzle and bed get hot. Watch the first layer.');
+  bwDownload(lines.join('\n') + '\n', 'ender3-' + m.name.toLowerCase().replace(/ /g, '-') + '.txt');
+}
+
+// ---------- Name keychain G-code ----------
+const NK = {
+  bedX: 220, bedY: 220, nozzle: 200, bed: 60,
+  layerH: 0.2, firstH: 0.2, lineW: 0.45, filamentD: 1.75,
+  baseLayers: 10, textLayers: 3, textCapMm: 9,
+  holeOuterR: 5.5, holeR: 2.5,
+  pxPerMm: 10,
+  speeds: { print: 3000, first: 1200, travel: 7200, retract: 2700 },
+  retract: 5
+};
+
+function nkFont(px) { return 'bold ' + px + 'px Arial, Helvetica, sans-serif'; }
+
+function nkLayout(text, len, wid) {
+  const ppm = NK.pxPerMm;
+  const tabCx = NK.holeOuterR;            // tab circle center, local coords
+  const plateX0 = NK.holeOuterR;          // plate starts at tab center
+  const totalLen = plateX0 + len;
+  const textX0 = plateX0 + 4, textX1 = plateX0 + len - 4;
+  const maxW = (textX1 - textX0) * ppm;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  let px = NK.textCapMm * ppm / 0.72;     // bold cap height ~0.72 em
+  ctx.font = nkFont(px);
+  let m = ctx.measureText(text);
+  const cap = (m.actualBoundingBoxAscent || px * 0.72);
+  px = px * (NK.textCapMm * ppm) / cap;
+  ctx.font = nkFont(px);
+  m = ctx.measureText(text);
+  const w = m.width;
+  if (w > maxW) { px = px * maxW / w; ctx.font = nkFont(px); m = ctx.measureText(text); }
+  return { ppm, tabCx, plateX0, totalLen, len, wid, textX0, textX1, fontPx: px, textW: m.width };
+}
+
+function nkInsideBase(L, x, y) {
+  const cy = L.wid / 2;
+  // rounded plate
+  const r = Math.min(4, L.wid / 4);
+  const x0 = L.plateX0, x1 = L.plateX0 + L.len, y0 = 0, y1 = L.wid;
+  let inPlate = false;
+  if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+    const dx = x < x0 + r ? (x0 + r - x) : (x > x1 - r ? x - (x1 - r) : 0);
+    const dy = y < y0 + r ? (y0 + r - y) : (y > y1 - r ? y - (y1 - r) : 0);
+    inPlate = (dx * dx + dy * dy) <= r * r;
+  }
+  const dt = Math.hypot(x - L.tabCx, y - cy);
+  const inTab = dt <= NK.holeOuterR;
+  const inHole = dt < NK.holeR;
+  return (inPlate || inTab) && !inHole;
+}
+
+function nkTextMask(L, text) {
+  const ppm = L.ppm;
+  const W = Math.ceil(L.totalLen * ppm), H = Math.ceil(L.wid * ppm);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.font = nkFont(L.fontPx);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  const cx = (L.textX0 + L.textX1) / 2 * ppm;
+  ctx.fillText(text, cx, H / 2 + L.fontPx * 0.02);
+  const data = ctx.getImageData(0, 0, W, H).data;
+  return { W, H, on: (x, y) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    return data[(y * W + x) * 4 + 3] > 127;
+  }};
+}
+
+// scan a region row by row; inside(x,y) in mm; returns list of horizontal segments [x0,x1,y]
+function nkScan(inside, xMin, xMax, yMin, yMax, spacing, step) {
+  const segs = [];
+  let row = 0;
+  for (let y = yMin + spacing / 2; y < yMax; y += spacing, row++) {
+    let start = null;
+    const runs = [];
+    for (let x = xMin; x <= xMax + step; x += step) {
+      const on = x <= xMax && inside(x, y);
+      if (on && start === null) start = x;
+      if (!on && start !== null) { runs.push([start, x - step]); start = null; }
+    }
+    if (row % 2 === 1) { runs.reverse(); runs.forEach(r => r.reverse()); }
+    runs.forEach(r => segs.push([r[0], r[1], y]));
+  }
+  return segs;
+}
+
+function buildNameKeychainGcode(text, len, wid) {
+  text = (text || '').toUpperCase().replace(/[^A-Z0-9 -]/g, '').trim().slice(0, 10);
+  if (!text) throw new Error('Enter a name using letters A-Z or digits.');
+  len = Math.max(40, Math.min(120, +len || 60));
+  wid = Math.max(15, Math.min(50, +wid || 22));
+  const L = nkLayout(text, len, wid);
+  const offX = (NK.bedX - L.totalLen) / 2, offY = (NK.bedY - wid) / 2;
+  const filArea = Math.PI * Math.pow(NK.filamentD / 2, 2);
+  const mask = nkTextMask(L, text);
+  const inText = (x, y) => mask.on(Math.floor(x * L.ppm), Math.floor(y * L.ppm));
+  const step = 0.05;
+
+  const out = [];
+  let e = 0, px = null, py = null;
+  let extrudedMm = 0, retracts = 0;
+  const f = n => n.toFixed(3);
+  const bounds = { minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9, maxZ: 0 };
+  const track = (x, y) => { bounds.minX = Math.min(bounds.minX, x); bounds.maxX = Math.max(bounds.maxX, x); bounds.minY = Math.min(bounds.minY, y); bounds.maxY = Math.max(bounds.maxY, y); };
+
+  out.push('; Bedwright name keychain for Creality Ender 3 / Ender 3 Pro');
+  out.push('; Text: ' + text);
+  out.push('; Plate: ' + len + ' x ' + wid + ' mm, base ' + (NK.baseLayers * NK.layerH).toFixed(1) + ' mm, raised text ' + (NK.textLayers * NK.layerH).toFixed(1) + ' mm');
+  out.push('; Nozzle ' + NK.nozzle + ' C, bed ' + NK.bed + ' C, layer ' + NK.layerH + ' mm, PLA, Bowden');
+  out.push('M201 X500 Y500 Z100 E5000 ; start of stock Ender 3 start G-code');
+  out.push('M203 X500 Y500 Z10 E60');
+  out.push('M204 P500 R1000 T500');
+  out.push('M205 X8 Y8 Z0.4 E5');
+  out.push('M220 S100');
+  out.push('M221 S100');
+  out.push('M104 S' + NK.nozzle);
+  out.push('M140 S' + NK.bed);
+  out.push('M190 S' + NK.bed);
+  out.push('M109 S' + NK.nozzle);
+  out.push('G28');
+  out.push('G92 E0');
+  out.push('G1 Z2.0 F3000');
+  out.push('G1 X0.1 Y20 Z0.3 F5000');
+  out.push('G1 X0.1 Y200.0 Z0.3 F1500 E15');
+  out.push('G1 X0.4 Y200.0 Z0.3 F5000');
+  out.push('G1 X0.4 Y20 Z0.3 F1500 E30');
+  out.push('G92 E0');
+  out.push('G1 Z2.0 F3000');
+  out.push('G1 X5 Y20 Z0.3 F5000 ; end of stock Ender 3 start G-code');
+  out.push('M82 ; absolute extrusion');
+  out.push('G90 ; absolute positioning');
+  e = 0;
+
+  const totalLayers = NK.baseLayers + NK.textLayers;
+  for (let li = 0; li < totalLayers; li++) {
+    const z = NK.firstH + li * NK.layerH;
+    bounds.maxZ = z;
+    const h = li === 0 ? NK.firstH : NK.layerH;
+    const spacing = li === 0 ? 0.4 : NK.lineW;
+    const speed = li === 0 ? NK.speeds.first : NK.speeds.print;
+    const isText = li >= NK.baseLayers;
+    out.push(';LAYER:' + li + (isText ? ' text' : ' base'));
+    out.push('G1 Z' + z.toFixed(2) + ' F600');
+    let segs;
+    if (!isText) {
+      segs = nkScan((x, y) => nkInsideBase(L, x, y), 0, L.totalLen, 0, wid, spacing, step);
+    } else {
+      segs = nkScan((x, y) => inText(x, y) && nkInsideBase(L, x, y), L.textX0 - 1, L.textX1 + 1, 0, wid, 0.3, step / 2);
+    }
+    for (const s of segs) {
+      const x0 = s[0] + offX, x1 = s[1] + offX, y = s[2] + offY;
+      if (Math.abs(x1 - x0) < 0.15) continue;
+      const needTravel = px === null || Math.hypot(x0 - px, y - py) > 0.01;
+      if (needTravel) {
+        if (px !== null) { e -= NK.retract; retracts++; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
+        out.push('G0 X' + x0.toFixed(3) + ' Y' + y.toFixed(3) + ' F' + NK.speeds.travel);
+        if (px !== null) { e += NK.retract; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
+        track(x0, y);
+      }
+      const dist = Math.abs(x1 - x0);
+      const vol = dist * spacing * h;
+      e += vol / filArea;
+      extrudedMm += dist;
+      out.push('G1 X' + x1.toFixed(3) + ' Y' + y.toFixed(3) + ' E' + e.toFixed(5) + ' F' + speed);
+      track(x1, y);
+      px = x1; py = y;
+    }
+  }
+  if (px !== null) { e -= NK.retract; out.push('G1 F' + NK.speeds.retract + ' E' + e.toFixed(5)); }
+  out.push('G1 Z' + (bounds.maxZ + 2).toFixed(2) + ' F600');
+  out.push('M400 ; stock Ender 3 end G-code');
+  out.push('M104 S0');
+  out.push('M140 S0');
+  out.push('G91');
+  out.push('G1 E-2 F2700');
+  out.push('G1 E-2 Z0.2 F2400');
+  out.push('G1 X5 Y5 F3000');
+  out.push('G1 Z10');
+  out.push('G90');
+  out.push('G1 X0 Y' + NK.bedY);
+  out.push('M84 X Y E');
+  out.push('M82');
+  out.push('M104 S0');
+  out.push('; end of G-code');
+  return { gcode: out.join('\n') + '\n', text, len, wid, totalLen: L.totalLen, bounds, extrudedMm, layers: totalLayers, offX, offY };
+}
+
+function drawNamePreview(res, text) {
+  const cv = document.getElementById('enderPreview');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const L = nkLayout(res.text, res.len, res.wid);
+  const sc = Math.min((cv.width - 20) / L.totalLen, (cv.height - 20) / res.wid);
+  const ox = (cv.width - L.totalLen * sc) / 2, oy = (cv.height - res.wid * sc) / 2;
+  ctx.fillStyle = '#b08d57';
+  const ppm = 4;
+  for (let y = 0; y < res.wid; y += 1 / ppm) {
+    for (let x = 0; x < L.totalLen; x += 1 / ppm) {
+      if (nkInsideBase(L, x + 0.5 / ppm, y + 0.5 / ppm)) ctx.fillRect(ox + x * sc, oy + y * sc, sc / ppm + 0.5, sc / ppm + 0.5);
+    }
+  }
+  ctx.fillStyle = '#1a1612';
+  ctx.font = nkFont(L.fontPx * sc / L.ppm);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(res.text, ox + (L.textX0 + L.textX1) / 2 * sc, oy + res.wid / 2 * sc);
+}
+
+function makeEnderNameGcode() {
+  const info = document.getElementById('enderGcodeInfo');
+  try {
+    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value, document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value);
+    drawNamePreview(res, res.text);
+    bwDownload(res.gcode, 'ender3-name-' + res.text.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gcode');
+    const b = res.bounds;
+    info.style.display = 'block';
+    info.textContent = 'Saved ender3-name-' + res.text.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gcode\n' +
+      'Size: ' + res.totalLen.toFixed(1) + ' x ' + res.wid + ' mm, ' + res.layers + ' layers\n' +
+      'Toolpath X ' + b.minX.toFixed(1) + '-' + b.maxX.toFixed(1) + ', Y ' + b.minY.toFixed(1) + '-' + b.maxY.toFixed(1) + ' mm (bed 220 x 220)\n' +
+      'Copy it to the microSD card or send it with Octo4a.';
+  } catch (err) {
+    info.style.display = 'block';
+    info.textContent = err.message;
+  }
+}
+
+function updateNamePreview() {
+  try {
+    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value || 'COLE', document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value);
+    drawNamePreview(res);
+  } catch (e) {}
+}
+
+// ---------- Experimental GRBL laser sender ----------
+const GRBL = { port: null, reader: null, writer: null, buf: '', waiters: [], connected: false, running: false, stopFlag: false, kind: '' };
+
+function laserLog(msg) {
+  const el = document.getElementById('laserLog');
+  el.textContent += msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+function laserSetStatus(s) { document.getElementById('laserConnStatus').textContent = s; }
+function laserButtons() {
+  const c = GRBL.connected, r = GRBL.running;
+  document.getElementById('btnLaserFrame').disabled = !c || r;
+  document.getElementById('btnLaserStart').disabled = !c || r;
+  document.getElementById('btnLaserHold').disabled = !c;
+  document.getElementById('btnLaserResume').disabled = !c;
+  document.getElementById('btnLaserStop').disabled = !c;
+}
+
+// CH340 WebUSB driver (fallback when Web Serial is missing). Init sequence follows the Linux ch341 driver.
+const CH340 = {
+  dev: null, iface: null, epIn: null, epOut: null,
+  async ctrlOut(req, val, idx) {
+    const r = await this.dev.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: req, value: val, index: idx });
+    if (r.status !== 'ok') throw new Error('CH340 control write failed');
+  },
+  async ctrlIn(req, val, idx, len) {
+    return this.dev.controlTransferIn({ requestType: 'vendor', recipient: 'device', request: req, value: val, index: idx }, len);
+  },
+  divisor(speed) {
+    const CLK = 48000000;
+    const minRate = ps => CLK / ((1 << (12 - 3 * ps - 1)) * 512);
+    speed = Math.max(50, Math.min(2000000, speed));
+    let fact = 1, ps = 3;
+    for (; ps >= 0; ps--) { if (speed > minRate(ps)) break; }
+    let clkDiv = 1 << (12 - 3 * ps - fact);
+    let div = Math.floor(CLK / (clkDiv * speed));
+    if (div < 9 || div > 255) { div = Math.floor(div / 2); clkDiv *= 2; fact = 0; }
+    if (16 * CLK / (clkDiv * div) - 16 * speed >= 16 * speed - 16 * CLK / (clkDiv * (div + 1))) div++;
+    if (fact === 1 && div % 2 === 0) { div /= 2; fact = 0; }
+    return ((0x100 - div) << 8) | (fact << 2) | ps;
+  },
+  async open(baud) {
+    this.dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x1a86 }, { vendorId: 0x4348 }] });
+    await this.dev.open();
+    if (this.dev.configuration === null) await this.dev.selectConfiguration(1);
+    const cfg = this.dev.configuration;
+    const iface = cfg.interfaces[0];
+    this.iface = iface.interfaceNumber;
+    await this.dev.claimInterface(this.iface);
+    const alt = iface.alternates[0];
+    for (const ep of alt.endpoints) {
+      if (ep.type !== 'bulk') continue;
+      if (ep.direction === 'in') this.epIn = ep.endpointNumber; else this.epOut = ep.endpointNumber;
+    }
+    if (this.epIn === null || this.epOut === null) throw new Error('CH340 bulk endpoints not found');
+    const ver = await this.ctrlIn(0x5f, 0, 0, 2);
+    const version = ver.data ? ver.data.getUint8(0) : 0;
+    await this.ctrlOut(0xa1, 0, 0);
+    let val = this.divisor(baud);
+    if (version > 0x27) val |= 0x80;
+    await this.ctrlOut(0x9a, (0x13 << 8) | 0x12, val);
+    if (version >= 0x30) await this.ctrlOut(0x9a, (0x25 << 8) | 0x18, 0x80 | 0x40 | 0x03);
+    await this.ctrlOut(0xa4, ~0x30 & 0xffff, 0); // DTR + RTS
+    laserLog('CH340 chip version 0x' + version.toString(16) + ' ready at ' + baud + ' baud');
+  },
+  async write(bytes) {
+    const r = await this.dev.transferOut(this.epOut, bytes);
+    if (r.status !== 'ok') throw new Error('USB write failed');
+  },
+  async readLoop(onData) {
+    while (this.dev && this.dev.opened) {
+      try {
+        const r = await this.dev.transferIn(this.epIn, 64);
+        if (r.status === 'ok' && r.data && r.data.byteLength) onData(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+      } catch (e) { if (!this.dev || !this.dev.opened) break; await new Promise(res => setTimeout(res, 50)); }
+    }
+  },
+  async close() { try { await this.dev.close(); } catch (e) {} this.dev = null; }
+};
+
+function grblOnBytes(bytes) {
+  GRBL.buf += new TextDecoder().decode(bytes);
+  let i;
+  while ((i = GRBL.buf.indexOf('\n')) >= 0) {
+    const line = GRBL.buf.slice(0, i).replace(/\r$/, '').trim();
+    GRBL.buf = GRBL.buf.slice(i + 1);
+    if (!line) continue;
+    if (line === 'ok' || line.startsWith('error') || line.startsWith('ALARM')) {
+      laserLog('< ' + line);
+      const w = GRBL.waiters.shift();
+      if (w) w(line);
+    } else if (!line.startsWith('<')) {
+      laserLog('< ' + line);
+    }
+  }
+}
+
+async function grblWriteBytes(bytes) {
+  if (GRBL.kind === 'serial') await GRBL.writer.write(bytes);
+  else await CH340.write(bytes);
+}
+
+function grblSendLine(line) {
+  return new Promise(async (resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for ok: ' + line)), 60000);
+    GRBL.waiters.push(resp => { clearTimeout(timer); resolve(resp); });
+    try { await grblWriteBytes(new TextEncoder().encode(line + '\n')); } catch (e) { clearTimeout(timer); reject(e); }
+  });
+}
+
+async function laserConnect() {
+  try {
+    if (GRBL.connected) { laserSetStatus('Already connected (' + GRBL.kind + ')'); return; }
+    if (!window.isSecureContext) throw new Error('Needs https.');
+    if ('serial' in navigator) {
+      GRBL.kind = 'serial';
+      GRBL.port = await navigator.serial.requestPort();
+      await GRBL.port.open({ baudRate: 115200 });
+      GRBL.writer = GRBL.port.writable.getWriter();
+      (async () => {
+        while (GRBL.port && GRBL.port.readable) {
+          GRBL.reader = GRBL.port.readable.getReader();
+          try { while (true) { const { value, done } = await GRBL.reader.read(); if (done) break; if (value) grblOnBytes(value); } }
+          catch (e) { break; }
+          finally { GRBL.reader.releaseLock(); }
+        }
+      })();
+    } else if ('usb' in navigator) {
+      GRBL.kind = 'webusb-ch340';
+      await CH340.open(115200);
+      CH340.readLoop(grblOnBytes);
+    } else {
+      throw new Error('This browser cannot reach USB devices. Use Chrome, or download the .gcode and use a G-code sender app over USB OTG.');
+    }
+    // soft reset to get a fresh GRBL greeting
+    await grblWriteBytes(new Uint8Array([0x18]));
+    await new Promise(r => setTimeout(r, 2000));
+    const resp = await grblSendLine('$I');
+    GRBL.connected = true;
+    laserSetStatus('Connected via ' + (GRBL.kind === 'serial' ? 'Web Serial' : 'WebUSB (CH340)') + '. Check the log for the GRBL version.');
+    laserButtons();
+  } catch (e) {
+    laserLog('Connect failed: ' + e.message);
+    laserSetStatus('Not connected');
+  }
+}
+
+function laserJobLines() {
+  if (!selectedLaser) throw new Error('Pick a design first.');
+  const text = document.getElementById('laserText').value.trim();
+  return generatePaths(selectedLaser, text).split('\n').map(l => l.replace(/;.*$/, '').trim()).filter(l => l.length);
+}
+
+function laserBounds(lines) {
+  let x = 0, y = 0; const b = { minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9 };
+  for (const l of lines) {
+    if (!/^G[123](?!\d)/i.test(l)) continue; // cutting moves only; G0 X0 Y0 rapids are ignored
+    const mx = /X(-?[\d.]+)/i.exec(l), my = /Y(-?[\d.]+)/i.exec(l);
+    if (mx) x = parseFloat(mx[1]);
+    if (my) y = parseFloat(my[1]);
+    b.minX = Math.min(b.minX, x); b.maxX = Math.max(b.maxX, x); b.minY = Math.min(b.minY, y); b.maxY = Math.max(b.maxY, y);
+  }
+  return b;
+}
+
+async function laserStream(lines, label) {
+  GRBL.running = true; GRBL.stopFlag = false; laserButtons();
+  laserSetStatus(label + '...');
+  try {
+    for (const l of lines) {
+      if (GRBL.stopFlag) { laserLog('Stopped.'); break; }
+      laserLog('> ' + l);
+      const resp = await grblSendLine(l);
+      if (resp.startsWith('error') || resp.startsWith('ALARM')) { laserLog('GRBL reported a problem. Stopping.'); break; }
+    }
+    if (!GRBL.stopFlag) laserSetStatus(label + ' lines sent. Wait for the laser to finish moving.');
+  } catch (e) {
+    laserLog(e.message);
+  }
+  GRBL.running = false; laserButtons();
+}
+
+async function laserFrame() {
+  try {
+    const b = laserBounds(laserJobLines());
+    const low = document.getElementById('laserFrameLow').checked;
+    const f = n => n.toFixed(2);
+    const lines = ['G21', 'G90', 'M5 S0', 'G0 X' + f(b.minX) + ' Y' + f(b.minY)];
+    if (low) lines.push('M3 S1');
+    lines.push('G1 X' + f(b.maxX) + ' Y' + f(b.minY) + ' F3000', 'G1 X' + f(b.maxX) + ' Y' + f(b.maxY) + ' F3000',
+      'G1 X' + f(b.minX) + ' Y' + f(b.maxY) + ' F3000', 'G1 X' + f(b.minX) + ' Y' + f(b.minY) + ' F3000', 'M5 S0');
+    laserLog('Frame box X ' + f(b.minX) + '-' + f(b.maxX) + ', Y ' + f(b.minY) + '-' + f(b.maxY));
+    await laserStream(lines, 'Framing');
+  } catch (e) { laserLog(e.message); }
+}
+
+async function laserStart() {
+  try {
+    if (!confirm('Start engraving? Wear goggles, keep ventilation on, and stay with the laser.')) return;
+    await laserStream(laserJobLines(), 'Engraving');
+  } catch (e) { laserLog(e.message); }
+}
+
+async function laserHold() { try { await grblWriteBytes(new TextEncoder().encode('!')); laserLog('> ! (hold)'); laserSetStatus('Hold sent'); } catch (e) { laserLog(e.message); } }
+async function laserResume() { try { await grblWriteBytes(new TextEncoder().encode('~')); laserLog('> ~ (resume)'); laserSetStatus('Resume sent'); } catch (e) { laserLog(e.message); } }
+async function laserStop() {
+  GRBL.stopFlag = true;
+  try {
+    await grblWriteBytes(new Uint8Array([0x18]));
+    laserLog('> Ctrl-X (soft reset)');
+    GRBL.waiters.splice(0).forEach(w => w('error: stopped'));
+    await new Promise(r => setTimeout(r, 1500));
+    await grblSendLine('M5');
+    laserSetStatus('Stopped, laser off (M5)');
+  } catch (e) { laserLog('Stop: ' + e.message); }
+  GRBL.running = false; laserButtons();
+}
+
+renderEnderPhotos();
+['enderNameText', 'enderPlateLen', 'enderPlateWid'].forEach(id => document.getElementById(id).addEventListener('input', updateNamePreview));
+updateNamePreview();
 
 renderLaserCats();
 renderLaserPhotos();
