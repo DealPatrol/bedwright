@@ -1,0 +1,505 @@
+/* Bedwright in-app Ender 3 STL Slicer UI + 3D Preview + Layer Preview */
+'use strict';
+
+const STL_STATE = {
+  worker: null,
+  busy: false,
+  verts: null,       // Float32Array of transformed vertices for 3D preview
+  meta: null,        // { format, triCount, sizeX, sizeY, sizeZ, minX, maxX, minY, maxY, outOfBounds, overhangArea, overhangPct }
+  rotX: 0,
+  rotY: 0,
+  rotZ: 0,
+  scalePct: 100,
+  yaw: 0.65,         // 3D preview orbit angles (radians)
+  pitch: 0.55,
+  slicedGcode: null,
+  slicedStats: null,
+  previewLayers: null,
+  curLayer: 0
+};
+
+function getStlWorker() {
+  if (!STL_STATE.worker) {
+    STL_STATE.worker = new Worker('stl-slicer-worker.js');
+    STL_STATE.worker.onmessage = onStlWorkerMsg;
+    STL_STATE.worker.onerror = (e) => {
+      STL_STATE.busy = false;
+      stlSetProgress(0, '', false);
+      const btn = document.getElementById('btnStlSlice');
+      if (btn) btn.disabled = false;
+      const warn = document.getElementById('stlWarn');
+      if (warn) { warn.style.display = 'block'; warn.textContent = 'Slicer worker error: ' + (e.message || 'unknown error'); }
+    };
+  }
+  return STL_STATE.worker;
+}
+
+function openEnderStlPicker() {
+  const inp = document.getElementById('enderStlInput');
+  if (inp) inp.click();
+}
+
+async function enderPickStl(ev) {
+  setModeFiles();
+  await mfPick(ev, 'ender');
+}
+
+function stlCurrentOpt() {
+  const it = MF.current;
+  const num = (id, def) => { const el = document.getElementById(id); const v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : def; };
+  const val = (id, def) => { const el = document.getElementById(id); return el ? el.value : def; };
+  return {
+    name: (document.getElementById('mfName')?.value || (it && it.name) || 'model').trim(),
+    scalePct: Math.max(1, num('stlScale', 100)),
+    rotX: STL_STATE.rotX,
+    rotY: STL_STATE.rotY,
+    rotZ: STL_STATE.rotZ,
+    quality: val('stlQuality', 'standard'),
+    infill: num('stlInfill', 20),
+    walls: num('stlWalls', 2),
+    adhesion: val('stlAdhesion', 'skirt'),
+    nozzleTemp: num('stlNozzle', 200),
+    bedTemp: num('stlBed', 60)
+  };
+}
+
+function stlClearResult() {
+  STL_STATE.slicedGcode = null;
+  STL_STATE.slicedStats = null;
+  STL_STATE.previewLayers = null;
+  const res = document.getElementById('stlResultWrap');
+  if (res) res.style.display = 'none';
+}
+
+async function stlLoadItem(item) {
+  stlClearResult();
+  STL_STATE.rotX = 0; STL_STATE.rotY = 0; STL_STATE.rotZ = 0;
+  STL_STATE.scalePct = 100;
+  STL_STATE.yaw = 0.65; STL_STATE.pitch = 0.55;
+  const scEl = document.getElementById('stlScale');
+  if (scEl) scEl.value = '100';
+  stlSetProgress(0, '', false);
+  const dims = document.getElementById('stlDims');
+  if (dims) dims.innerHTML = 'Loading STL…';
+  const warn = document.getElementById('stlWarn');
+  if (warn) warn.style.display = 'none';
+
+  try {
+    const buf = await item.blob.arrayBuffer();
+    const w = getStlWorker();
+    w.postMessage({ cmd: 'parse', buffer: buf, opt: stlCurrentOpt() }, [buf]);
+  } catch (e) {
+    if (dims) dims.textContent = 'Could not read STL: ' + e.message;
+  }
+}
+
+function stlApplyTransform() {
+  stlClearResult();
+  const w = getStlWorker();
+  w.postMessage({ cmd: 'transform', opt: stlCurrentOpt() });
+}
+
+function stlRotate(axis) {
+  if (axis === 'x') STL_STATE.rotX = (STL_STATE.rotX + 90) % 360;
+  if (axis === 'y') STL_STATE.rotY = (STL_STATE.rotY + 90) % 360;
+  if (axis === 'z') STL_STATE.rotZ = (STL_STATE.rotZ + 90) % 360;
+  stlApplyTransform();
+}
+
+function stlLayFlat() {
+  STL_STATE.rotX = 0; STL_STATE.rotY = 0; STL_STATE.rotZ = 0;
+  STL_STATE.yaw = 0.65; STL_STATE.pitch = 0.55;
+  stlApplyTransform();
+}
+
+function stlScaleFactor(mult) {
+  const el = document.getElementById('stlScale');
+  const cur = Math.max(1, parseFloat(el.value) || 100);
+  const next = Math.max(1, Math.min(50000, +(cur * mult).toFixed(2)));
+  el.value = String(next);
+  stlApplyTransform();
+}
+
+function stlRunSlice() {
+  if (STL_STATE.busy) return;
+  if (!STL_STATE.meta) return;
+  const opt = stlCurrentOpt();
+  STL_STATE.busy = true;
+  stlClearResult();
+  const btn = document.getElementById('btnStlSlice');
+  if (btn) btn.disabled = true;
+  stlSetProgress(2, 'Starting slicer…', true);
+  getStlWorker().postMessage({ cmd: 'slice', opt });
+}
+
+function stlSetProgress(pct, stage, show) {
+  const wrap = document.getElementById('stlProgressWrap');
+  if (!wrap) return;
+  wrap.style.display = show ? 'block' : 'none';
+  const fill = document.getElementById('stlProgressBar');
+  const lbl = document.getElementById('stlProgressText');
+  if (fill) fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  if (lbl) lbl.textContent = stage ? (pct + '% — ' + stage) : '';
+}
+
+function onStlWorkerMsg(ev) {
+  const m = ev.data || {};
+  if (m.type === 'parsed' || m.type === 'transformed') {
+    STL_STATE.verts = m.verts;
+    STL_STATE.meta = m;
+    stlRenderMeta();
+    drawStl3dPreview();
+  } else if (m.type === 'progress') {
+    stlSetProgress(m.pct, m.stage, true);
+  } else if (m.type === 'sliced') {
+    STL_STATE.busy = false;
+    const btn = document.getElementById('btnStlSlice');
+    if (btn) btn.disabled = false;
+    stlSetProgress(100, 'Sliced!', false);
+    STL_STATE.slicedGcode = m.gcode;
+    STL_STATE.slicedStats = m.stats;
+    STL_STATE.previewLayers = m.previewLayers;
+    STL_STATE.curLayer = Math.min(m.previewLayers.length - 1, Math.floor(m.previewLayers.length / 2));
+    if (MF.current && MF.current.kind === 'stl') {
+      MF.current.slicedGcode = m.gcode;
+    }
+    stlRenderResults();
+  } else if (m.type === 'error') {
+    STL_STATE.busy = false;
+    const btn = document.getElementById('btnStlSlice');
+    if (btn) btn.disabled = false;
+    stlSetProgress(0, '', false);
+    const warn = document.getElementById('stlWarn');
+    if (warn) {
+      warn.style.display = 'block';
+      warn.className = 'stl-warn-box err';
+      warn.textContent = m.message;
+    }
+  }
+}
+
+function stlRenderMeta() {
+  const m = STL_STATE.meta;
+  const dims = document.getElementById('stlDims');
+  const warn = document.getElementById('stlWarn');
+  const btn = document.getElementById('btnStlSlice');
+  if (!m || !dims) return;
+
+  const badge = m.outOfBounds
+    ? '<span class="stl-badge err">Exceeds 220×220×250</span>'
+    : '<span class="stl-badge ok">Fits Ender 3 bed</span>';
+  dims.innerHTML =
+    '<strong>' + m.sizeX.toFixed(1) + ' × ' + m.sizeY.toFixed(1) + ' × ' + m.sizeZ.toFixed(1) + ' mm</strong> ' +
+    badge +
+    '<div style="font-size:12px; color:var(--muted); margin-top:2px;">' +
+    m.triCount.toLocaleString() + ' triangles' + (m.format ? ' (' + m.format.toUpperCase() + ' STL)' : '') +
+    ' · Auto-centered on 220×220 bed, Z = 0</div>';
+
+  const warns = [];
+  if (m.outOfBounds) {
+    warns.push('Model exceeds the 220 × 220 × 250 mm Ender 3 build volume. Reduce Scale % or tap ÷25.4 if exported in inches.');
+  } else if (Math.max(m.sizeX, m.sizeY, m.sizeZ) < 5) {
+    warns.push('Model looks very small (< 5 mm). If it was designed in inches, tap "×25.4 (in→mm)".');
+  }
+  if (m.triCount > 80000) {
+    warns.push('Large mesh (' + m.triCount.toLocaleString() + ' triangles): slicing may take 15–45 seconds on a phone.');
+  }
+  if (m.overhangPct >= 3 && m.overhangArea >= 15) {
+    warns.push('Overhang notice: ~' + m.overhangPct.toFixed(0) + '% of surface (' + m.overhangArea.toFixed(0) + ' mm²) has steep overhangs (>50°). Bedwright does not generate support structures — try rotating the model flat on the bed if possible.');
+  }
+
+  if (warn) {
+    if (warns.length) {
+      warn.style.display = 'block';
+      warn.className = 'stl-warn-box' + (m.outOfBounds ? ' err' : '');
+      warn.textContent = warns.join(' ');
+    } else {
+      warn.style.display = 'none';
+    }
+  }
+  if (btn) btn.disabled = !!m.outOfBounds;
+}
+
+function formatDuration(sec) {
+  const m = Math.max(1, Math.round(sec / 60));
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  return h + 'h ' + rm + 'm';
+}
+
+function stlRenderResults() {
+  const wrap = document.getElementById('stlResultWrap');
+  const statsEl = document.getElementById('stlStats');
+  const slider = document.getElementById('stlLayerSlider');
+  const s = STL_STATE.slicedStats;
+  const layers = STL_STATE.previewLayers;
+  if (!wrap || !s || !layers) return;
+
+  // Validate generated G-code
+  const chk = inspectGcode(STL_STATE.slicedGcode);
+  const hasAbl = STL_STATE.slicedGcode.split('\n').some(l => /^\s*(G29|M420)(?!\d)/i.test(l.replace(/;.*$/, '')));
+  const inBounds = chk.minX >= -0.01 && chk.maxX <= 220.01 && chk.minY >= -0.01 && chk.maxY <= 220.01;
+  const checkText = (inBounds && !hasAbl && !chk.bad.length)
+    ? '220×220 OK · No ABL'
+    : 'Check bounds/G-code';
+
+  statsEl.innerHTML =
+    '<div class="stl-stat"><div class="v">' + formatDuration(s.timeSec) + '</div><div class="k">Est. time</div></div>' +
+    '<div class="stl-stat"><div class="v">' + s.layers + '</div><div class="k">Layers</div></div>' +
+    '<div class="stl-stat"><div class="v">' + s.filamentM + ' m · ' + s.filamentG + ' g</div><div class="k">PLA filament</div></div>' +
+    '<div class="stl-stat"><div class="v" style="color:' + (inBounds && !hasAbl ? '#157347' : '#b42318') + ';">' + checkText + '</div><div class="k">' + s.lines.toLocaleString() + ' lines</div></div>';
+
+  slider.min = '0';
+  slider.max = String(Math.max(0, layers.length - 1));
+  slider.value = String(STL_STATE.curLayer);
+
+  wrap.style.display = 'block';
+  drawStlLayerPreview(STL_STATE.curLayer);
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function stlStepLayer(delta) {
+  const layers = STL_STATE.previewLayers;
+  if (!layers || !layers.length) return;
+  const next = Math.max(0, Math.min(layers.length - 1, STL_STATE.curLayer + delta));
+  STL_STATE.curLayer = next;
+  const sl = document.getElementById('stlLayerSlider');
+  if (sl) sl.value = String(next);
+  drawStlLayerPreview(next);
+}
+
+function stlOnLayerSlide(val) {
+  const idx = parseInt(val, 10) || 0;
+  STL_STATE.curLayer = idx;
+  drawStlLayerPreview(idx);
+}
+
+function stlDownloadGcode() {
+  if (!STL_STATE.slicedGcode) { mfMsg('Slice the STL first.'); return; }
+  const it = MF.current;
+  const rawName = (document.getElementById('mfName')?.value || (it && it.name) || 'ender-print').trim();
+  const base = rawName.replace(/[^\w\- ]+/g, '').trim().replace(/ /g, '-') || 'ender-print';
+  const q = document.getElementById('stlQuality')?.value || 'standard';
+  bwDownload(STL_STATE.slicedGcode, base + '-' + q + '.gcode');
+}
+
+async function stlSaveGcodeToMyFiles() {
+  if (!STL_STATE.slicedGcode) { mfMsg('Slice the STL first.'); return; }
+  const it = MF.current;
+  const rawName = (document.getElementById('mfName')?.value || (it && it.name) || 'ender-print').trim();
+  const q = document.getElementById('stlQuality')?.value || 'standard';
+  const saveName = rawName + ' (' + q + ')';
+  const rec = {
+    id: mfId(),
+    name: saveName,
+    fileName: saveName.replace(/[^\w\- ]+/g, '').replace(/ /g, '-') + '.gcode',
+    kind: 'ender-gcode',
+    machine: 'ender',
+    created: Date.now(),
+    settings: stlCurrentOpt(),
+    gcode: STL_STATE.slicedGcode,
+    text: STL_STATE.slicedGcode,
+    blob: null
+  };
+  try {
+    await mfPut(rec);
+    mfMsg('Saved "' + saveName + '" (.gcode) to My files.');
+    await renderMyFiles();
+  } catch (e) {
+    mfMsg('Could not save G-code: ' + e.message);
+  }
+}
+
+// ---------------- 3D Software Preview Canvas (Orbitable) ----------------
+
+function drawStl3dPreview() {
+  const cv = document.getElementById('stl3dCanvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#f5f1ea';
+  ctx.fillRect(0, 0, W, H);
+
+  const verts = STL_STATE.verts;
+  const m = STL_STATE.meta;
+  if (!verts || !m) return;
+
+  const yaw = STL_STATE.yaw;
+  const pitch = STL_STATE.pitch;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+  // Camera centered on model midpoint (or bed center)
+  const cx0 = 110, cy0 = 110, cz0 = Math.min(m.sizeZ * 0.45, 80);
+  // Auto-scale so both the model and bed context are clearly visible
+  const span = Math.max(m.sizeX, m.sizeY, m.sizeZ, 40) * 1.65;
+  const viewSpan = Math.min(280, Math.max(span, 60));
+  const pxScale = Math.min(W, H) * 0.72 / viewSpan;
+
+  const proj = (x, y, z) => {
+    const dx = x - cx0, dy = y - cy0, dz = z - cz0;
+    const x1 = dx * cy - dy * sy;
+    const y1 = dx * sy + dy * cy;
+    const y2 = y1 * sp + dz * cp;
+    const z2 = y1 * cp - dz * sp; // depth (larger = closer)
+    return [W / 2 + x1 * pxScale, H * 0.56 - y2 * pxScale, z2];
+  };
+
+  // Draw 220x220 Ender build plate grid at Z=0
+  ctx.strokeStyle = '#dfd8cc';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let g = 0; g <= 220; g += 20) {
+    const a = proj(g, 0, 0), b = proj(g, 220, 0);
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    const c = proj(0, g, 0), d = proj(220, g, 0);
+    ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+  }
+  ctx.stroke();
+
+  // Bed border
+  const b0 = proj(0, 0, 0), b1 = proj(220, 0, 0), b2 = proj(220, 220, 0), b3 = proj(0, 220, 0);
+  ctx.strokeStyle = m.outOfBounds ? '#c0392b' : '#b08d57';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b3[0], b3[1]); ctx.closePath();
+  ctx.stroke();
+
+  // Front label
+  const fr = proj(110, -10, 0);
+  ctx.fillStyle = '#8b8378';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FRONT (220 mm)', fr[0], fr[1]);
+  ctx.textAlign = 'left';
+
+  // Collect triangles (subsample cleanly if very high poly so phone stays snappy)
+  const triCount = verts.length / 9;
+  const step = triCount > 6000 ? Math.ceil(triCount / 6000) : 1;
+  const drawList = [];
+  // Light vector
+  const lx = 0.45, ly = -0.55, lz = 0.70;
+
+  for (let t = 0; t < triCount; t += step) {
+    const o = t * 9;
+    const ax = verts[o],     ay = verts[o + 1], az = verts[o + 2];
+    const bx = verts[o + 3], by = verts[o + 4], bz = verts[o + 5];
+    const cx = verts[o + 6], cy2 = verts[o + 7], cz = verts[o + 8];
+    const pa = proj(ax, ay, az);
+    const pb = proj(bx, by, bz);
+    const pc = proj(cx, cy2, cz);
+
+    // 2D screen cross product for backface culling
+    const cross2d = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+    if (cross2d > 0) continue;
+
+    // 3D normal for Lambert shading
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy2 - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mag = Math.hypot(nx, ny, nz) || 1;
+    const ndl = Math.max(0, (nx * lx + ny * ly + nz * lz) / mag);
+    const light = Math.round(34 + ndl * 34); // lightness 34%..68%
+    const depth = (pa[2] + pb[2] + pc[2]) / 3;
+    drawList.push({ pa, pb, pc, depth, light });
+  }
+
+  // Painter's algorithm (back to front)
+  drawList.sort((a, b) => a.depth - b.depth);
+  const hue = m.outOfBounds ? 8 : 34;
+  const sat = m.outOfBounds ? 62 : 46;
+  for (let i = 0; i < drawList.length; i++) {
+    const d = drawList[i];
+    ctx.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + d.light + '%)';
+    ctx.beginPath();
+    ctx.moveTo(d.pa[0], d.pa[1]);
+    ctx.lineTo(d.pb[0], d.pb[1]);
+    ctx.lineTo(d.pc[0], d.pc[1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// Orbit drag handler for 3D canvas
+(function initStl3dOrbit() {
+  let dragging = false, lastX = 0, lastY = 0;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.id === 'stl3dCanvas') {
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    STL_STATE.yaw += dx * 0.012;
+    STL_STATE.pitch = Math.max(0.08, Math.min(1.45, STL_STATE.pitch + dy * 0.012));
+    drawStl3dPreview();
+  });
+  document.addEventListener('pointerup', () => { dragging = false; });
+  document.addEventListener('pointercancel', () => { dragging = false; });
+})();
+
+// ---------------- 2D Layer-by-Layer Toolpath Preview ----------------
+
+function drawStlLayerPreview(layerIdx) {
+  const cv = document.getElementById('stlLayerCanvas');
+  const lbl = document.getElementById('stlLayerLabel');
+  const layers = STL_STATE.previewLayers;
+  if (!cv || !layers || !layers[layerIdx]) return;
+
+  const L = layers[layerIdx];
+  if (lbl) lbl.textContent = 'Layer ' + (layerIdx + 1) + ' / ' + layers.length + ' · Z = ' + L.z.toFixed(2) + ' mm';
+
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#faf9f7';
+  ctx.fillRect(0, 0, W, H);
+
+  // Compute bounding box from model meta + margin so preview fills canvas cleanly
+  const m = STL_STATE.meta;
+  const pad = 8;
+  const minX = m ? Math.max(0, m.minX - pad) : 0;
+  const maxX = m ? Math.min(220, m.maxX + pad) : 220;
+  const minY = m ? Math.max(0, m.minY - pad) : 0;
+  const maxY = m ? Math.min(220, m.maxY + pad) : 220;
+  const span = Math.max(maxX - minX, maxY - minY, 10);
+  const sc = (Math.min(W, H) - 24) / span;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const tx = x => W / 2 + (x - cx) * sc;
+  const ty = y => H / 2 - (y - cy) * sc;
+
+  // 10 mm bed grid
+  ctx.strokeStyle = '#ece6dc';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let g = Math.floor(minX / 10) * 10; g <= maxX; g += 10) {
+    ctx.moveTo(tx(g), 0); ctx.lineTo(tx(g), H);
+  }
+  for (let g = Math.floor(minY / 10) * 10; g <= maxY; g += 10) {
+    ctx.moveTo(0, ty(g)); ctx.lineTo(W, ty(g));
+  }
+  ctx.stroke();
+
+  const drawSegs = (arr, color, width) => {
+    if (!arr || !arr.length) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i += 4) {
+      ctx.moveTo(tx(arr[i]), ty(arr[i + 1]));
+      ctx.lineTo(tx(arr[i + 2]), ty(arr[i + 3]));
+    }
+    ctx.stroke();
+  };
+
+  drawSegs(L.adhesion, '#8b857c', 1.4);
+  drawSegs(L.fill, '#2e8b57', 1.3);
+  drawSegs(L.inner, '#2563eb', 1.6);
+  drawSegs(L.outer, '#b45309', 2.0);
+}
