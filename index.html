@@ -87,6 +87,34 @@
   .mf-btns button { width: auto; flex: 1 1 28%; padding: 10px 6px; font-size: 14px; margin-top: 0; }
   select { width: 100%; padding: 12px; border: 1px solid #e5e0d8; border-radius: 10px; font-size: 16px; background: #faf9f7; }
   .mode-tab { font-size: 15px; }
+
+  /* In-app Ender STL Slicer */
+  .stl-canvas { width: 100%; max-width: 360px; display: block; margin: 8px auto 0; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
+  .stl-dims { font-size: 14px; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; padding: 10px 12px; margin-top: 8px; line-height: 1.4; }
+  .stl-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
+  .stl-badge.ok { background: #e6f4ea; color: #157347; }
+  .stl-badge.err { background: #fde8e8; color: #b42318; }
+  .stl-warn-box { font-size: 13px; background: #fff7e6; border: 1px solid #f0c36d; color: #7a4f01; border-radius: 10px; padding: 10px 12px; margin-top: 8px; line-height: 1.4; }
+  .stl-warn-box.err { background: #fde8e8; border-color: #f19999; color: #8c1d18; }
+  .stl-mini-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .stl-mini-row button { width: 100%; padding: 10px 4px; font-size: 13px; font-weight: 600; margin-top: 0; border-radius: 10px; background: #f0ece6; color: var(--ink); }
+  .stl-scale-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
+  .stl-scale-row input { flex: 1 1 80px; min-width: 0; }
+  .stl-scale-row button { width: auto; flex: 1 1 95px; padding: 10px 6px; font-size: 13px; font-weight: 600; margin-top: 0; border-radius: 10px; background: #f0ece6; color: var(--ink); }
+  .stl-progress-wrap { margin-top: 10px; }
+  .stl-progress-track { width: 100%; height: 10px; background: #ece6dc; border-radius: 999px; overflow: hidden; }
+  .stl-progress-fill { height: 100%; width: 0%; background: var(--brass); transition: width 0.15s ease; }
+  .stl-progress-text { font-size: 12px; color: var(--muted); margin-top: 5px; text-align: center; }
+  .stl-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .stl-stat { background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; padding: 8px 10px; text-align: center; }
+  .stl-stat .v { font-size: 15px; font-weight: 600; }
+  .stl-stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+  .stl-layer-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .stl-layer-ctrl button { width: 42px; flex: 0 0 42px; padding: 10px 0; margin-top: 0; font-size: 18px; background: #f0ece6; color: var(--ink); border-radius: 10px; }
+  .stl-layer-ctrl input[type="range"] { flex: 1; padding: 0; border: none; background: transparent; accent-color: var(--brass); }
+  .stl-legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .stl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .stl-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 </style>
 </head>
 <body>
@@ -179,6 +207,13 @@
       <p class="note"><strong>Glass bed adhesion:</strong> clean the glass (for example with isopropyl alcohol) so it is free of dust and fingerprints. If prints still lift, a thin layer of glue stick on the glass helps. Use a bed temperature around 60 °C for PLA.</p>
     </div>
 
+    <div class="card" id="enderStlCard">
+      <label>Slice an STL file for Ender 3</label>
+      <p class="note">Import any .stl file on your phone, preview and orient it on the 220×220 bed, slice it right inside Bedwright, and download ready-to-print .gcode for your microSD card. Runs locally on your phone — nothing is uploaded.</p>
+      <button onclick="openEnderStlPicker()">Import &amp; Slice STL (.stl)</button>
+      <input type="file" id="enderStlInput" accept=".stl" style="display:none" onchange="enderPickStl(event)">
+    </div>
+
     <div class="card">
       <label>Pick a model to print</label>
       <div class="photo-grid" id="enderPhotos"></div>
@@ -192,9 +227,9 @@
       <ul class="spec-list" id="enderJobCard"></ul>
       <button onclick="downloadEnderCard()">Download job card (.txt)</button>
       <a class="btn-link secondary" id="enderStlLink" href="#" target="_blank" rel="noopener">Download STL (model files page)</a>
-      <a class="btn-link" id="enderSlicerLink" href="https://grid.space/kiri/" target="_blank" rel="noopener">Open in slicer (Kiri:Moto)</a>
+      <button onclick="openEnderStlPicker()">Slice downloaded STL in Bedwright</button>
       <p class="note" id="enderSourceNote"></p>
-      <p class="note"><strong>On your phone:</strong> 1) Tap "Download STL" to open the model's files page and download the .stl. 2) Tap "Open in slicer". Kiri:Moto runs in the browser. 3) In Kiri:Moto pick the <strong>Creality Ender 3</strong> device, import the STL, slice, and export the .gcode. Kiri:Moto links cannot pre-load a model or device, so those two picks are manual.</p>
+      <p class="note"><strong>On your phone:</strong> 1) Tap "Download STL" to open the model's files page and save the .stl to your phone. 2) Tap "Slice downloaded STL in Bedwright" to preview, orient, and slice it for your Ender 3 right here. 3) Download the .gcode and copy it to your microSD card.</p>
     </div>
 
     <div class="card" id="enderNameCard">
@@ -218,7 +253,7 @@
       <label>Print from your Android phone</label>
       <h3>Option 1: microSD card + USB-C card reader</h3>
       <ol>
-        <li>Slice the model (Kiri:Moto in Chrome, or the name keychain generator above) and save the .gcode file.</li>
+        <li>Slice the model right inside Bedwright (Import &amp; Slice STL or the name keychain generator above) and save the .gcode file.</li>
         <li>Plug a USB-C card reader into the phone and put the printer's microSD card in the reader.</li>
         <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older Ender 3 screens may shorten long names.</li>
         <li>Put the card in the Ender, then use the screen knob: Print from TF (or SD) and pick the file.</li>
@@ -256,7 +291,7 @@
     </div>
     <input type="file" id="mfLaserInput" accept=".svg,.png,.jpg,.jpeg,.webp,.gcode,.nc,.gc,.txt,image/svg+xml,image/png,image/jpeg" style="display:none" onchange="mfPick(event,'laser')">
     <input type="file" id="mfEnderInput" accept=".gcode,.gco,.stl" style="display:none" onchange="mfPick(event,'ender')">
-    <p class="note">Laser: SVG (vector lines or fill), PNG/JPG (photo engrave), or .gcode/.nc. Ender: .gcode (for the microSD card) or .stl (save it and slice it in Kiri:Moto).</p>
+    <p class="note">Laser: SVG (vector lines or fill), PNG/JPG (photo engrave), or .gcode/.nc. Ender: .gcode (for the microSD card) or .stl (preview &amp; slice for Ender 3 right here).</p>
     <div class="status-pill" id="mfStatus"></div>
   </div>
 
@@ -296,11 +331,110 @@
         <div><span class="small-label">Speed (mm/min)</span><input type="number" id="mfRasSpeed" min="100" max="12000" value="3000" oninput="mfRebuild()"></div>
       </div>
     </div>
+        <div id="mfStlOpts" style="display:none;">
+      <canvas class="stl-canvas" id="stl3dCanvas" width="340" height="230"></canvas>
+      <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:4px;">Drag to rotate preview · 220 × 220 mm Ender 3 bed</div>
+      <div class="stl-dims" id="stlDims">Loading STL…</div>
+      <div class="stl-warn-box" id="stlWarn" style="display:none;"></div>
+
+      <span class="small-label">Scale (%) &amp; unit fix</span>
+      <div class="stl-scale-row">
+        <input type="number" id="stlScale" min="1" max="50000" step="any" value="100" onchange="stlApplyTransform()">
+        <button type="button" onclick="stlScaleFactor(25.4)">×25.4 (in→mm)</button>
+        <button type="button" onclick="stlScaleFactor(1/25.4)">÷25.4 (mm→in)</button>
+      </div>
+
+      <span class="small-label">Orientation (90° steps)</span>
+      <div class="stl-mini-row">
+        <button type="button" onclick="stlRotate('x')">Rot X 90°</button>
+        <button type="button" onclick="stlRotate('y')">Rot Y 90°</button>
+        <button type="button" onclick="stlRotate('z')">Rot Z 90°</button>
+        <button type="button" onclick="stlLayFlat()">Lay flat</button>
+      </div>
+
+      <div class="row" style="margin-top:8px;">
+        <div>
+          <span class="small-label">Quality preset</span>
+          <select id="stlQuality" onchange="stlClearResult()">
+            <option value="fine">Fine (0.12 mm)</option>
+            <option value="standard" selected>Standard (0.20 mm)</option>
+            <option value="draft">Draft (0.28 mm)</option>
+          </select>
+        </div>
+        <div>
+          <span class="small-label">Infill density</span>
+          <select id="stlInfill" onchange="stlClearResult()">
+            <option value="15">15%</option>
+            <option value="20" selected>20%</option>
+            <option value="40">40%</option>
+            <option value="100">100% (solid)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <span class="small-label">Walls (perimeters)</span>
+          <select id="stlWalls" onchange="stlClearResult()">
+            <option value="2" selected>2 walls (0.8 mm)</option>
+            <option value="3">3 walls (1.2 mm)</option>
+            <option value="4">4 walls (1.6 mm)</option>
+          </select>
+        </div>
+        <div>
+          <span class="small-label">Bed adhesion</span>
+          <select id="stlAdhesion" onchange="stlClearResult()">
+            <option value="skirt" selected>Skirt (prime ring)</option>
+            <option value="brim">Brim (extra hold)</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <span class="small-label">Nozzle (°C)</span>
+          <input type="number" id="stlNozzle" min="175" max="240" value="200" onchange="stlClearResult()">
+        </div>
+        <div>
+          <span class="small-label">Glass bed (°C)</span>
+          <input type="number" id="stlBed" min="0" max="80" value="60" onchange="stlClearResult()">
+        </div>
+      </div>
+
+      <button type="button" id="btnStlSlice" onclick="stlRunSlice()">Slice for Ender 3</button>
+
+      <div class="stl-progress-wrap" id="stlProgressWrap" style="display:none;">
+        <div class="stl-progress-track"><div class="stl-progress-fill" id="stlProgressBar"></div></div>
+        <div class="stl-progress-text" id="stlProgressText">Slicing…</div>
+      </div>
+
+      <div id="stlResultWrap" style="display:none;">
+        <div class="stl-stats" id="stlStats"></div>
+        <span class="small-label" id="stlLayerLabel" style="text-align:center; margin-top:12px;">Layer 1</span>
+        <canvas class="stl-canvas" id="stlLayerCanvas" width="340" height="340"></canvas>
+        <div class="stl-layer-ctrl">
+          <button type="button" onclick="stlStepLayer(-1)" aria-label="Previous layer">−</button>
+          <input type="range" id="stlLayerSlider" min="0" max="0" value="0" oninput="stlOnLayerSlide(this.value)">
+          <button type="button" onclick="stlStepLayer(1)" aria-label="Next layer">+</button>
+        </div>
+        <div class="stl-legend">
+          <span><i class="stl-dot" style="background:#b45309;"></i>Outer wall</span>
+          <span><i class="stl-dot" style="background:#2563eb;"></i>Inner wall</span>
+          <span><i class="stl-dot" style="background:#2e8b57;"></i>Infill / Skin</span>
+          <span><i class="stl-dot" style="background:#8b857c;"></i>Skirt / Brim</span>
+        </div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button type="button" onclick="stlDownloadGcode()">Download .gcode</button>
+          <button type="button" class="btn-secondary" onclick="stlSaveGcodeToMyFiles()">Save .gcode to My files</button>
+        </div>
+      </div>
+    </div>
     <canvas class="preview" id="mfPreview" width="340" height="240"></canvas>
     <div class="note" id="mfInfo" style="white-space:pre-wrap;"></div>
     <div class="btn-row">
       <button onclick="mfSaveCurrent()">Save to My files</button>
-      <button class="btn-secondary" onclick="mfDownloadCurrent()">Download</button>
+      <button class="btn-secondary" id="mfDownloadBtn" onclick="mfDownloadCurrent()">Download</button>
     </div>
     <button class="btn-secondary" id="mfSendBtn" onclick="mfUseForLaser()">Use with Send to laser</button>
   </div>
@@ -827,7 +961,7 @@ function downloadEnderCard() {
   lines.push('', 'Glass bed: clean the glass before printing. If prints lift, add a thin layer of glue stick.',
     '', 'Next steps:',
     '1. Download the STL from ' + m.files,
-    '2. Slice it in Kiri:Moto (https://grid.space/kiri/) with the Creality Ender 3 device and export .gcode',
+    '2. Slice it right inside Bedwright (3D Print -> Ender 3 -> Import & Slice STL) and download .gcode',
     '3. Copy the .gcode to the microSD card (USB-C card reader) or print through Octo4a over USB OTG',
     '', 'Safety: nozzle and bed get hot. Watch the first layer.');
   bwDownload(lines.join('\n') + '\n', 'ender3-' + m.name.toLowerCase().replace(/ /g, '-') + '.txt');
@@ -2009,6 +2143,9 @@ async function mfPick(ev, machine) {
     document.getElementById('mfName').value = item.name;
     document.getElementById('mfLaserVectorOpts').style.display = kind === 'svg' ? 'block' : 'none';
     document.getElementById('mfLaserRasterOpts').style.display = kind === 'raster' ? 'block' : 'none';
+    document.getElementById('mfStlOpts').style.display = kind === 'stl' ? 'block' : 'none';
+    document.getElementById('mfPreview').style.display = kind === 'stl' ? 'none' : 'block';
+    document.getElementById('mfDownloadBtn').textContent = kind === 'stl' ? 'Download raw .stl' : 'Download';
     document.getElementById('mfSendBtn').style.display = machine === 'laser' ? 'block' : 'none';
     mfMsg('');
     mfRebuild();
@@ -2047,18 +2184,8 @@ function mfRebuild() {
       drawGcodePreview(it.gcode, cv, it.kind === 'ender-gcode' ? 'ender' : 'laser');
       info.textContent = mfDescribe(it.gcode, it.kind === 'ender-gcode' ? 'ender' : 'laser');
     } else if (it.kind === 'stl') {
-      const ctx = cv.getContext('2d'); cv.width = 340; cv.height = 240;
-      ctx.fillStyle = '#f3f6fb'; ctx.fillRect(0, 0, 340, 240);
-      ctx.fillStyle = '#1f4f9a'; ctx.font = 'bold 22px sans-serif'; ctx.fillText('STL', 20, 50);
-      ctx.fillStyle = '#1a1612'; ctx.font = '14px sans-serif';
-      ctx.fillText(it.fileName, 20, 80);
-      ctx.fillText((it.blob.size / 1024).toFixed(0) + ' KB', 20, 102);
-      const st = stlInfo(it);
-      info.textContent = st + '\nTo print: download the STL, open Kiri:Moto, choose the Creality Ender 3 device, import the STL, slice, and export .gcode.';
-      if (!document.getElementById('mfKiri')) {
-        const a = document.createElement('a'); a.id = 'mfKiri'; a.className = 'btn-link'; a.href = 'https://grid.space/kiri/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open Kiri:Moto slicer';
-        document.getElementById('mfEditor').appendChild(a);
-      }
+      info.textContent = '';
+      if (typeof stlLoadItem === 'function') stlLoadItem(it);
     }
   } catch (e) { it.gcode = null; info.textContent = 'Error: ' + e.message; }
 }
@@ -2111,6 +2238,9 @@ async function mfOpenItem(id) {
   document.getElementById('mfName').value = it.name;
   document.getElementById('mfLaserVectorOpts').style.display = it.kind === 'svg' ? 'block' : 'none';
   document.getElementById('mfLaserRasterOpts').style.display = it.kind === 'raster' ? 'block' : 'none';
+  document.getElementById('mfStlOpts').style.display = it.kind === 'stl' ? 'block' : 'none';
+  document.getElementById('mfPreview').style.display = it.kind === 'stl' ? 'none' : 'block';
+  document.getElementById('mfDownloadBtn').textContent = it.kind === 'stl' ? 'Download raw .stl' : 'Download';
   document.getElementById('mfSendBtn').style.display = it.machine === 'laser' ? 'block' : 'none';
   if (it.settings) {
     const s = it.settings;
@@ -2231,5 +2361,6 @@ renderLaserCats();
 renderLaserPhotos();
 renderPrintPhotos();
 </script>
+<script src="stl-slicer-ui.js"></script>
 </body>
 </html>

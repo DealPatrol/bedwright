@@ -47,6 +47,13 @@ Design thumbnails are generated from each design's own toolpath and served from 
 ## My files (import)
 
 - **Laser:** import SVG (converted to vector engrave G-code, with fill, width, power, speed, line spacing and passes), PNG/JPG (raster engrave in grayscale or Floyd-Steinberg dither, with width, DPI, invert, power and speed), or a ready .gcode/.nc file.
-- **Ender:** import .gcode to save and download for the microSD card. STL files are stored and downloaded, with steps to slice them in Kiri:Moto (no in-browser slicing).
+- **Ender:** import .gcode to save and download for the microSD card, OR import any binary/ASCII `.stl` to preview in 3D, orient/scale, slice directly in the browser (Web Worker + vendored ClipperLib 6.4.2), inspect layer-by-layer toolpaths, and download/save ready-to-print Ender 3 `.gcode`.
 - Saved files stay on the device (IndexedDB), with rename and delete. Laser files can be downloaded or used with the experimental Send to laser panel.
 - SVG `<text>` and embedded images are skipped; convert text to paths first.
+
+## Built-in Ender 3 STL Slicer
+
+- Runs 100% locally on the phone in a Web Worker using vendored ClipperLib 6.4.2 (Boost Software License 1.0).
+- Supports binary and ASCII STL files with auto-centering on the 220x220 mm bed (Z = 0), interactive 3D orbit preview, 90-degree X/Y/Z rotation, Lay flat, Scale %, and mm<->inches quick fix.
+- Presets: Fine (0.12 mm), Standard (0.20 mm), Draft (0.28 mm); Infill 15/20/40/100%; Walls 2/3/4; Skirt/Brim/None; default 200 C nozzle / 60 C glass bed, 5 mm Bowden retraction, no G29/M420.
+- Shows estimated print time, filament length/weight, layer count, overhang warnings (>50 deg), and a layer-by-layer toolpath preview slider.
