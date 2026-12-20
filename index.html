@@ -178,6 +178,22 @@
   .stl-legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
   .stl-legend span { display: inline-flex; align-items: center; gap: 4px; }
   .stl-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* One tap */
+  .photo-card { display: block; width: 100%; padding: 0; margin: 0; font: inherit; color: inherit; text-align: center; -webkit-appearance: none; appearance: none; }
+  .photo-card:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  .photo-card .tap-hint { display: block; padding: 0 8px 8px; font-size: 11px; color: var(--muted); }
+  .onetap-status { border-radius: 10px; padding: 10px 12px; margin: 10px 0 6px; font-size: 14px; line-height: 1.45; background: #eef6ef; border: 1px solid #b9d8bd; color: #1d4d27; }
+  .onetap-status.warn { background: #fff6e5; border-color: #e6c98a; color: #6b4a00; }
+  .onetap-status.busy { background: #eef2f8; border-color: #b9c6dc; color: #243b5a; }
+  .onetap-status.err { background: #fdecea; border-color: #e6a9a3; color: #8a1f16; }
+  .onetap-status:empty { display: none; }
+  .device-note { border-left: 4px solid var(--brass); padding: 6px 10px; background: #faf6ee; border-radius: 6px; }
+  #laserStopBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: none; gap: 10px; align-items: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #1a1612; color: #fff; box-shadow: 0 -2px 12px rgba(0,0,0,0.3); }
+  #laserStopBar.show { display: flex; }
+  #laserStopBar span { flex: 1; font-size: 13px; line-height: 1.35; }
+  #laserStopBar button { width: auto; min-width: 110px; margin: 0; background: #c62828; color: #fff; }
+  #enderReadyGrid .photo-card img, #enderReadyGrid .photo-card svg { width: 100%; height: 140px; display: block; background: #f3efe8; }
 </style>
 </head>
 <body>
@@ -200,7 +216,8 @@
 
 <div id="laserSection">
   <div class="card">
-    <label>Pick the finished look</label>
+    <label>Pick a design. One tap makes its G-code.</label>
+    <p class="note device-note" id="laserDeviceNote"></p>
     <div class="cat-tabs" id="laserCats"></div>
     <div class="photo-grid" id="laserPhotos"></div>
   </div>
@@ -218,7 +235,14 @@
     </div>
     <label style="display:flex; align-items:center; gap:8px; margin:4px 0 8px; font-size:14px;"><input type="checkbox" id="laserFillToggle" style="width:auto;" onchange="laserFillOn=this.checked; refreshLaserPreview();"> Fill closed shapes with hatch lines</label>
     <canvas class="preview" id="laserPreview" width="320" height="240"></canvas>
-    <button onclick="generateLaser()">Generate G-code for this design</button>
+    <div id="laserTapResult" style="display:none;">
+      <div class="onetap-status" id="laserTapStatus" role="status" aria-live="polite"></div>
+      <div class="btn-row">
+        <button type="button" id="laserTapDownload" onclick="bwLaserTapDownload()">Download .gcode</button>
+        <button type="button" class="btn-secondary" id="laserTapSave" onclick="bwLaserTapSave()">Save to My files</button>
+      </div>
+    </div>
+    <button class="btn-secondary" onclick="generateLaser()">Download G-code again</button>
     <p class="note">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
 
     <p class="note"><strong>Acmer S1 defaults:</strong> small diode laser, GRBL controller, USB only (CH340 USB-serial chip). Designs are placed around X35 Y35 mm. Each design card shows its power (%) and speed (mm/min). Send the .gcode with LaserGRBL or LightBurn on a computer, or try the experimental sender below.</p>
@@ -284,8 +308,26 @@
       <input type="file" id="enderStlInput" accept=".stl,.STL,model/stl,model/x.stl-binary,model/x.stl-ascii,application/sla,application/vnd.ms-pki.stl,application/octet-stream" style="display:none" onchange="enderPickStl(event)">
     </div>
 
+    <div class="card" id="enderReadyCard">
+      <label>Ready to print: tap a design to slice it</label>
+      <p class="note">Original Bedwright designs. One tap builds the model and slices it for the Ender 3 (Standard, 0.2 mm layers, 20% infill, PLA). They are flat and need no supports.</p>
+      <div class="photo-grid" id="enderReadyGrid"></div>
+      <div id="enderTapResult" style="display:none; margin-top:12px;">
+        <h3 id="enderTapTitle" style="margin:6px 0 4px;"></h3>
+        <p class="note" id="enderTapDesc"></p>
+        <div class="onetap-status busy" id="enderTapStatus" role="status" aria-live="polite"></div>
+        <div class="stl-stats" id="enderTapStats"></div>
+        <div class="btn-row" id="enderTapActions" style="display:none;">
+          <button type="button" id="enderTapDownload" onclick="bwEnderTapDownload()">Download .gcode</button>
+          <button type="button" class="btn-secondary" id="enderTapSave" onclick="bwEnderTapSave()">Save to My files</button>
+        </div>
+        <button type="button" class="btn-secondary" id="enderTapStl" onclick="bwEnderTapDownloadStl()" style="margin-top:8px;">Download this model's STL</button>
+        <p class="note">Need other settings (Fine/Draft, infill, scale)? Download the STL, then open it with Import &amp; Slice STL.</p>
+      </div>
+    </div>
+
     <div class="card">
-      <label>Pick a model to print</label>
+      <label>Models from Printables (download the STL there first)</label>
       <div class="photo-grid" id="enderPhotos"></div>
       <p class="note">Pictures are simple illustrations, not photos of the models. Open the model's source page to see the real model.</p>
     </div>
@@ -317,6 +359,18 @@
       <button onclick="makeEnderNameGcode()">Generate Ender G-code (.gcode)</button>
       <div class="note" id="enderGcodeInfo" style="display:none;"></div>
       <p class="note">Settings: nozzle 200 °C, bed 60 °C, 0.2 mm layers, 0.45 mm lines, solid fill, 50 mm/s printing, 20 mm/s first layer, Bowden retraction 5 mm at 45 mm/s. Check the first layer and watch the print.</p>
+    </div>
+
+    <div class="card help" id="iphoneHelp" style="display:none;">
+      <label>Print from your iPhone</label>
+      <ol>
+        <li>Tap a Ready to print design (or slice your own STL). Tap Download .gcode.</li>
+        <li>In the share sheet, choose <strong>Save to Files</strong>. If the file opens instead, tap Share, then Save to Files.</li>
+        <li>Put the Ender's microSD card in a card reader that fits your iPhone (Lightning or USB-C), and plug it in.</li>
+        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older Ender 3 screens may shorten long names.</li>
+        <li>Put the card in the Ender, then use the screen knob: Print from TF (or SD) and pick the file.</li>
+      </ol>
+      <p>An iPhone cannot start the Ender from this page. The print is always started on the Ender's screen.</p>
     </div>
 
     <div class="card help" id="androidHelp">
@@ -532,6 +586,8 @@
   </div>
 </div>
 
+<div id="laserStopBar" role="region" aria-label="Laser stop"><span>Laser job is being sent. Stay with the laser.</span><button type="button" onclick="laserStop()">Stop laser</button></div>
+
 <div class="card help safety" id="laserSafety">
   <h3>Laser safety</h3>
   <ul style="margin:4px 0 0 18px; padding:0; font-size:14px; line-height:1.5;">
@@ -629,9 +685,12 @@ function renderLaserPhotos() {
   grid.innerHTML = '';
   const list = currentLaserCat === 'All' ? laserDesigns : laserDesigns.filter(d => d.cat === currentLaserCat);
   list.forEach(d => {
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'photo-card' + (selectedLaser === d ? ' active' : '');
-    card.innerHTML = `<img src="${d.img}" alt="${d.name}" loading="lazy" decoding="async" width="300" height="140"><div class="label">${d.name}</div><div class="settings-badge">${d.power}% / ${d.speed}</div>`;
+    card.setAttribute('aria-label', d.name + '. Tap to make its G-code');
+    card.setAttribute('aria-pressed', selectedLaser === d ? 'true' : 'false');
+    card.innerHTML = `<img src="${d.img}" alt="" loading="lazy" decoding="async" width="300" height="140"><div class="label">${d.name}</div><div class="tap-hint">Tap to make G-code</div><div class="settings-badge">${d.power}% / ${d.speed}</div>`;
     card.onclick = () => {
       selectedLaser = d;
       document.getElementById('laserSelectedImg').src = d.img;
@@ -645,6 +704,8 @@ function renderLaserPhotos() {
       document.getElementById('laserDetails').style.display = 'block';
       renderLaserPhotos();
       refreshLaserPreview();
+      if (typeof bwOnLaserDesignTap === 'function') bwOnLaserDesignTap();
+      document.getElementById('laserDetails').scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     grid.appendChild(card);
   });
@@ -1032,7 +1093,7 @@ function renderEnderPhotos() {
   enderModels.forEach(m => {
     const card = document.createElement('div');
     card.className = 'photo-card' + (selectedEnder === m ? ' active' : '');
-    card.innerHTML = '<img src="' + m.img + '" alt="' + m.name + ' illustration" loading="lazy" decoding="async" width="300" height="140"><div class="label">' + m.name + '</div><div class="settings-badge">PLA</div>';
+    card.innerHTML = '<img src="' + m.img + '" alt="' + m.name + ' illustration" loading="lazy" decoding="async" width="300" height="140"><div class="label">' + m.name + '</div><div class="settings-badge">Printables</div>';
     card.onclick = () => {
       selectedEnder = m;
       document.getElementById('enderSelectedImg').src = m.img;
@@ -1043,6 +1104,7 @@ function renderEnderPhotos() {
       document.getElementById('enderSourceNote').textContent = 'STL source: ' + m.source + '. The files page lists ' + m.stl + '. Free download from the model page.';
       document.getElementById('enderDetails').style.display = 'block';
       renderEnderPhotos();
+      if (typeof bwOnEnderModelTap === 'function') bwOnEnderModelTap(m);
     };
     grid.appendChild(card);
   });
@@ -2472,6 +2534,8 @@ renderPrintPhotos();
     <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Set the width, power and speed, then download the G-code or save it on the phone.</p></details>
   <details><summary><strong>Is it free? Are my files uploaded?</strong></summary>
     <p>It is free and needs no account. Everything runs in your browser and files are saved only on your device. After your first visit it also opens without a signal.</p></details>
+  <details><summary><strong>Does it work on iPhone?</strong></summary>
+    <p>Yes, for making files: browse designs, preview, make laser G-code with one tap, slice STLs, and save files to the Files app. An iPhone cannot send jobs to the Acmer over USB, because iPhone browsers cannot use USB devices. A stock Ender 3 prints from its microSD card, so copy the .gcode with a card reader and start the print on the Ender's screen.</p></details>
   <details><summary><strong>How do I add it to my home screen?</strong></summary>
     <p>iPhone (Safari): tap Share, then Add to Home Screen. Android (Chrome): tap the ⋮ menu, then Add to Home screen or Install app.</p></details>
 </section>
@@ -2481,6 +2545,7 @@ renderPrintPhotos();
   Not affiliated with Acmer, Creality or Autodesk. Always test on scrap and follow your machine's safety rules.
 </footer>
 <script src="stl-slicer-ui.js"></script>
+<script src="one-tap.js"></script>
 <script>
 // Open the tab named in the link (#laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.

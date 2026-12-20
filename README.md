@@ -61,3 +61,10 @@ Design thumbnails are generated from each design's own toolpath and served from 
 - Offline: `sw.js` caches the app on the first visit. It is network-first, so online visits always get the newest files.
 - Links can open a tab directly: `/#laser`, `/#print`, `/#ender`, `/#ember`, `/#files`. In Print the address shows the printer, so a copied link keeps it. The last tab used is remembered.
 - SEO: title, description, canonical, Open Graph/Twitter card (`img/og-image.png`, 1200x630), JSON-LD `WebApplication`, `robots.txt`, `sitemap.xml`. All point at https://bedwright.vercel.app; change them if a custom domain is added.
+
+## One tap (iPhone and Android)
+
+- **Laser:** tapping a design makes its GRBL G-code right away (Download .gcode / Save to My files). On Android or desktop Chrome, if the laser is already connected over USB, the tap asks the safety check (goggles, ventilation) and then sends the job; a Stop bar stays at the bottom of the screen while it is sent. If no laser is connected, the file is prepared and the page says the laser is not connected. Connecting still needs the browser's USB device picker.
+- **iPhone / iPad:** browsing, previews, laser G-code, STL slicing and saving files work in Safari. iPhone browsers cannot use Web Serial or WebUSB, so the laser cannot be started from the page; the Send to laser panels say so. Download uses the share sheet so the file can be saved to Files.
+- **Ender 3:** "Ready to print" designs are original Bedwright models built in the browser as STL (one-tap.js, inlined earcut triangulation, ISC) and sliced automatically by the built-in slicer. The Printables models are not bundled because their licenses could not be confirmed, so tapping one says the STL still has to be downloaded from the model page. Prints go on the microSD card and are started on the Ender's screen.
+- An iPhone help card explains saving to Files and copying to the microSD card with a card reader.
