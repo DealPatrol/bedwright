@@ -27,8 +27,11 @@ function getStlWorker() {
       try { STL_STATE.worker.terminate(); } catch (_) {}
       STL_STATE.worker = null;
       STL_STATE.busy = false;
+      STL_STATE.pendingTransform = false;
       stlSetProgress(0, '', false);
-      const hadModel = !!STL_STATE.meta;
+      // A crash while reading counts too: the STL is usually too large, and opening it again starts a new slicer.
+      const hadModel = !!STL_STATE.meta || !!STL_STATE.loading;
+      STL_STATE.loading = false;
       STL_STATE.meta = null; STL_STATE.verts = null;
       const btn = document.getElementById('btnStlSlice');
       if (btn) { btn.disabled = true; btn.textContent = 'Slice for Ender 3'; }
@@ -86,7 +89,7 @@ async function stlLoadItem(item) {
   const scEl = document.getElementById('stlScale');
   if (scEl) scEl.value = '100';
   stlSetProgress(0, '', false);
-  STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.loading = true;
+  STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.loading = true; STL_STATE.pendingTransform = false;
   drawStl3dPreview();
   const dims = document.getElementById('stlDims');
   if (dims) dims.textContent = 'Reading STL…';
@@ -119,9 +122,19 @@ function stlShowError(msg) {
 
 function stlApplyTransform() {
   stlClearResult();
-  if (!STL_STATE.meta || STL_STATE.busy) return;
+  if (!STL_STATE.meta || STL_STATE.busy) {
+    // Still reading or slicing: remember the change and apply it as soon as the slicer is free,
+    // so the preview never shows an older pose or scale than the next slice will use.
+    if (STL_STATE.loading || STL_STATE.busy) STL_STATE.pendingTransform = true;
+    return;
+  }
+  STL_STATE.pendingTransform = false;
   const w = getStlWorker();
   w.postMessage({ cmd: 'transform', opt: stlCurrentOpt() });
+}
+
+function stlFlushPendingTransform() {
+  if (STL_STATE.pendingTransform && STL_STATE.meta && !STL_STATE.busy) stlApplyTransform();
 }
 
 function stlRotate(axis) {
@@ -177,6 +190,7 @@ function onStlWorkerMsg(ev) {
     STL_STATE.meta = m;
     stlRenderMeta();
     drawStl3dPreview();
+    stlFlushPendingTransform();
   } else if (m.type === 'progress') {
     stlSetProgress(m.pct, m.stage, true);
   } else if (m.type === 'sliced') {
@@ -186,6 +200,7 @@ function onStlWorkerMsg(ev) {
     stlSetProgress(100, 'Sliced!', false);
     if (!m.previewLayers || !m.previewLayers.length || !m.gcode) {
       stlShowError('Slicing finished but produced no layers. The model may be too thin or not a closed solid. Try a larger Scale % or another STL.');
+      stlFlushPendingTransform();
       return;
     }
     STL_STATE.slicedGcode = m.gcode;
@@ -196,6 +211,7 @@ function onStlWorkerMsg(ev) {
       MF.current.slicedGcode = m.gcode;
     }
     stlRenderResults();
+    stlFlushPendingTransform();
   } else if (m.type === 'error') {
     const wasLoading = STL_STATE.loading;
     STL_STATE.busy = false;
@@ -210,6 +226,7 @@ function onStlWorkerMsg(ev) {
     } else {
       stlShowError('Slicing failed: ' + m.message);
     }
+    stlFlushPendingTransform();
   }
 }
 

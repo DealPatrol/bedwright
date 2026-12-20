@@ -59,5 +59,5 @@ Design thumbnails are generated from each design's own toolpath and served from 
 
 - Add to home screen: `manifest.webmanifest` plus icons in `img/` (192, 512, maskable 512, Apple 180).
 - Offline: `sw.js` caches the app on the first visit. It is network-first, so online visits always get the newest files.
-- Links can open a tab directly: `/#laser`, `/#print`, `/#ender`, `/#files`. The last tab used is remembered.
+- Links can open a tab directly: `/#laser`, `/#print`, `/#ender`, `/#ember`, `/#files`. In Print the address shows the printer, so a copied link keeps it. The last tab used is remembered.
 - SEO: title, description, canonical, Open Graph/Twitter card (`img/og-image.png`, 1200x630), JSON-LD `WebApplication`, `robots.txt`, `sitemap.xml`. All point at https://bedwright.vercel.app; change them if a custom domain is added.
