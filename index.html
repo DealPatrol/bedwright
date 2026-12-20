@@ -2,12 +2,57 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Bedwright — Acmer S1 Laser &amp; Ender 3 / Ember 3D Print Job Cards</title>
-<meta name="description" content="Phone-friendly workshop tool: Acmer S1 laser engraving designs with GRBL G-code export, plus 3D print job cards for the Creality Ender 3 / Ender 3 Pro and the Autodesk Ember.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bedwright — Free Laser Engraver &amp; Ender 3 G-code Maker for Your Phone</title>
+<meta name="description" content="Free phone-friendly workshop tool. Make GRBL G-code for Acmer laser engravers from ready designs, your SVGs or photos, slice STL files for the Creality Ender 3 right in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<link rel="canonical" href="https://bedwright.vercel.app/">
+<meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1a1612">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="favicon.png">
+<meta name="color-scheme" content="light">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bedwright">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bedwright">
+<meta property="og:url" content="https://bedwright.vercel.app/">
+<meta property="og:title" content="Bedwright — Free laser &amp; Ender 3 G-code maker for your phone">
+<meta property="og:description" content="Pick a design or import your own SVG, photo or STL. Get ready-to-run G-code for Acmer laser engravers and the Creality Ender 3. Free, no sign-up, runs on your phone.">
+<meta property="og:image" content="https://bedwright.vercel.app/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bedwright: laser and 3D print G-code from your phone">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bedwright — Free laser &amp; Ender 3 G-code maker for your phone">
+<meta name="twitter:description" content="Ready designs, SVG and photo engraving for Acmer lasers, plus an in-browser STL slicer for the Ender 3. Free, no sign-up.">
+<meta name="twitter:image" content="https://bedwright.vercel.app/img/og-image.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Bedwright",
+  "url": "https://bedwright.vercel.app/",
+  "description": "Free phone-friendly workshop tool: GRBL G-code for Acmer laser engravers from ready designs, SVGs or photos, an in-browser STL slicer for the Creality Ender 3, and Autodesk Ember job cards.",
+  "applicationCategory": "DesignApplication",
+  "operatingSystem": "Any (web browser)",
+  "browserRequirements": "Requires JavaScript. Works in Chrome and Safari on phones.",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "image": "https://bedwright.vercel.app/img/og-image.png",
+  "featureList": [
+    "GRBL G-code for Acmer S1 laser engravers",
+    "SVG vector and photo raster engraving",
+    "In-browser STL slicer for Creality Ender 3 / Ender 3 Pro",
+    "Name keychain G-code generator",
+    "Autodesk Ember job cards",
+    "Files stay on your device"
+  ]
+}
+</script>
 <style>
   :root {
     --bg: #f7f4ef;
@@ -36,7 +81,25 @@
   button:active { opacity: 0.85; }
   .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
   .mode-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-  .mode-tab { flex: 1; padding: 10px; border-radius: 12px; background: #f0ece6; text-align: center; font-weight: 500; cursor: pointer; }
+  .mode-tab { flex: 1; width: auto; margin-top: 0; padding: 12px 6px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .mode-tabs { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-top: -8px; }
+  .hero .sub { margin-bottom: 8px; line-height: 1.45; }
+  .free-pill { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 700; background: var(--brass); color: #fff; border-radius: 999px; padding: 2px 9px; margin-left: 6px; letter-spacing: 0; }
+  .hero-points { list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .hero-points li { padding-left: 16px; position: relative; margin: 2px 0; }
+  .hero-points li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--brass); }
+  .hero-points strong { color: var(--ink); font-weight: 600; }
+  .bw-toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); max-width: calc(100% - 32px); background: var(--ink); color: #fff; font-size: 14px; line-height: 1.4; padding: 12px 16px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .bw-toast.show { opacity: 1; }
+  .bw-toast.err { background: #a3261c; }
+  .stl-busy { opacity: 0.6; }
+  #stlLayerCanvas { touch-action: pan-y; }
+  #faq details { border-bottom: 1px solid #f0ece6; padding: 10px 0; font-size: 14px; }
+  #faq summary { cursor: pointer; }
+  #faq p { margin: 8px 0 0; }
+  .site-footer { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; margin-top: 18px; }
+  .site-footer a { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
   .mode-tab.active { background: var(--ink); color: white; }
   .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .photo-card { border-radius: 12px; overflow: hidden; border: 2px solid transparent; background: #fff; cursor: pointer; position: relative; }
@@ -119,14 +182,21 @@
 </head>
 <body>
 
-<h1>Bedwright</h1>
-<p class="sub">Click a photo. Settings load. Generate the job. 30+ real designs.</p>
+<header class="hero">
+  <h1>Bedwright <span class="free-pill">Free</span></h1>
+  <p class="sub">Laser engraving and 3D print files, made on your phone. Pick a design or bring your own, and get G-code that is ready to run. For Acmer laser engravers, the Creality Ender 3 / Ender 3 Pro and the Autodesk Ember.</p>
+  <ul class="hero-points">
+    <li><strong>Laser:</strong> 23 ready designs, plus your SVGs and photos, as GRBL G-code</li>
+    <li><strong>Ender 3:</strong> slice any STL in the browser, or make a name keychain</li>
+    <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
+  </ul>
+</header>
 
-<div class="mode-tabs">
-  <div class="mode-tab active" id="laserMode" onclick="setMode('laser')">Laser (Acmer)</div>
-  <div class="mode-tab" id="printMode" onclick="setMode('print')">3D Print</div>
-  <div class="mode-tab" id="filesMode" onclick="setModeFiles()">My files</div>
-</div>
+<nav class="mode-tabs" aria-label="Sections">
+  <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser (Acmer)</button>
+  <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
+  <button type="button" class="mode-tab" id="filesMode" onclick="setModeFiles()" aria-pressed="false">My files</button>
+</nav>
 
 <div id="laserSection">
   <div class="card">
@@ -211,7 +281,7 @@
       <label>Slice an STL file for Ender 3</label>
       <p class="note">Import any .stl file on your phone, preview and orient it on the 220×220 bed, slice it right inside Bedwright, and download ready-to-print .gcode for your microSD card. Runs locally on your phone — nothing is uploaded.</p>
       <button onclick="openEnderStlPicker()">Import &amp; Slice STL (.stl)</button>
-      <input type="file" id="enderStlInput" accept=".stl" style="display:none" onchange="enderPickStl(event)">
+      <input type="file" id="enderStlInput" accept=".stl,.STL,model/stl,model/x.stl-binary,model/x.stl-ascii,application/sla,application/vnd.ms-pki.stl,application/octet-stream" style="display:none" onchange="enderPickStl(event)">
     </div>
 
     <div class="card">
@@ -236,7 +306,7 @@
       <label>Make a name keychain G-code in the browser</label>
       <p class="note">Builds a flat keychain: a rounded plate with a ring hole, with your name raised on top. It writes Ender 3 G-code directly, no slicer needed. Letters A–Z, 0–9, space and hyphen, up to 10 characters.</p>
       <span class="small-label">Name</span>
-      <input type="text" id="enderNameText" maxlength="10" value="COLE" autocapitalize="characters">
+      <input type="text" id="enderNameText" maxlength="10" value="MAKER" autocapitalize="characters">
       <div class="row" style="margin-top:8px;">
         <div><span class="small-label">Plate length (mm)</span><input type="number" id="enderPlateLen" min="40" max="120" value="60"></div>
         <div><span class="small-label">Plate width (mm)</span><input type="number" id="enderPlateWid" min="15" max="50" value="22"></div>
@@ -289,8 +359,8 @@
       <button onclick="document.getElementById('mfLaserInput').click()">Import laser file</button>
       <button class="btn-secondary" onclick="document.getElementById('mfEnderInput').click()">Import Ender file</button>
     </div>
-    <input type="file" id="mfLaserInput" accept=".svg,.png,.jpg,.jpeg,.webp,.gcode,.nc,.gc,.txt,image/svg+xml,image/png,image/jpeg" style="display:none" onchange="mfPick(event,'laser')">
-    <input type="file" id="mfEnderInput" accept=".gcode,.gco,.stl" style="display:none" onchange="mfPick(event,'ender')">
+    <input type="file" id="mfLaserInput" accept=".svg,.png,.jpg,.jpeg,.webp,.gcode,.nc,.gc,.txt,image/svg+xml,image/png,image/jpeg,image/webp,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'laser')">
+    <input type="file" id="mfEnderInput" accept=".gcode,.gco,.g,.stl,.STL,model/stl,application/sla,application/vnd.ms-pki.stl,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'ender')">
     <p class="note">Laser: SVG (vector lines or fill), PNG/JPG (photo engrave), or .gcode/.nc. Ender: .gcode (for the microSD card) or .stl (preview &amp; slice for Ender 3 right here).</p>
     <div class="status-pill" id="mfStatus"></div>
   </div>
@@ -473,7 +543,6 @@
   </ul>
 </div>
 
-<script src="vendor/opentype.min.js"></script>
 <script>
 const laserDesigns = [
   { cat: "Monograms", name: "Circle Monogram", img: "img/laser-circle-monogram.png", desc: "Classic circle initial with flourishes", power: 55, speed: 4500, type: "circle" },
@@ -502,10 +571,10 @@ const laserDesigns = [
 ];
 
 const printModels = [
-  { name: "Flamingo Keychain", img: "https://makerworld.bblmw.com/makerworld/model/US1f64084bcd3b98/design/e6c5d7c7aae80cea.png?x-oss-process=image/resize,w_1000/format,webp", desc: "Small sitting flamingo keychain", layer: 50, exposure: 2.5 },
-  { name: "Name Keychain", img: "https://cdn.shopify.com/s/files/1/0255/7539/1341/files/Why_Every_Maker_Needs_a_Custom_3D_Printed_Keychain_in_Their_Collection.png?v=1772815614", desc: "Custom name keychain", layer: 50, exposure: 2.75 },
-  { name: "Dragon Keychain", img: "https://media.printables.com/media/prints/560619/images/4798336_3296a48c-b066-47a8-b9db-4bf79bd5bc39_7a4e563c-566e-44cd-b9c5-bb2517f80f3c/thumbs/inside/1280x960/jpg/img_20231004_181534.webp", desc: "Articulated dragon keychain", layer: 50, exposure: 2.5 },
-  { name: "Cat Keychain", img: "https://pic2-cdn.creality.com/crealityCloud/upload/cc4d8f176227388c33102c3d6c804aec.webp?x-oss-process=image/resize,h_600,w_800,m_fill/ignore-error,1", desc: "Cute cat keychain", layer: 50, exposure: 2.5 },
+  { name: "Flamingo Keychain", img: "img/print-flamingo-keychain.png", desc: "Small sitting flamingo keychain", layer: 50, exposure: 2.5 },
+  { name: "Name Keychain", img: "img/print-name-keychain.png", desc: "Custom name keychain", layer: 50, exposure: 2.75 },
+  { name: "Dragon Keychain", img: "img/print-dragon-keychain.png", desc: "Articulated dragon keychain", layer: 50, exposure: 2.5 },
+  { name: "Cat Keychain", img: "img/print-cat-keychain.png", desc: "Cute cat keychain", layer: 50, exposure: 2.5 },
   { name: "Geometric Keychain", img: "img/print-geometric-keychain.png", desc: "Colorful geometric keychains", layer: 50, exposure: 2.75 }
 ];
 
@@ -513,11 +582,31 @@ let selectedLaser = null;
 let selectedPrint = null;
 let currentLaserCat = "All";
 
+function bwSyncTabs(m) {
+  [['laser','laserMode'],['print','printMode'],['files','filesMode']].forEach(([k, id]) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.className = 'mode-tab' + (m === k ? ' active' : '');
+    el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
+  });
+  const ls = document.getElementById('laserSafety');
+  if (ls) ls.style.display = m === 'print' ? 'none' : 'block';
+  try { localStorage.setItem('bw-mode', m); } catch (_) {}
+  if (location.hash !== '#' + m && history.replaceState) history.replaceState(null, '', '#' + m);
+}
 function setMode(m) {
-  document.getElementById('laserMode').className = 'mode-tab' + (m==='laser'?' active':'');
-  document.getElementById('printMode').className = 'mode-tab' + (m==='print'?' active':'');
   document.getElementById('laserSection').style.display = m==='laser' ? 'block' : 'none';
   document.getElementById('printSection').style.display = m==='print' ? 'block' : 'none';
+  bwSyncTabs(m);
+}
+// Small status message instead of blocking alert() popups (alerts can interrupt downloads on phones).
+let bwToastTimer = null;
+function bwToast(msg, isErr) {
+  let el = document.getElementById('bwToast');
+  if (!el) { el = document.createElement('div'); el.id = 'bwToast'; el.className = 'bw-toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  el.textContent = msg;
+  el.className = 'bw-toast show' + (isErr ? ' err' : '');
+  clearTimeout(bwToastTimer);
+  bwToastTimer = setTimeout(() => { el.className = 'bw-toast'; }, isErr ? 7000 : 4500);
 }
 
 function renderLaserCats() {
@@ -540,7 +629,7 @@ function renderLaserPhotos() {
   list.forEach(d => {
     const card = document.createElement('div');
     card.className = 'photo-card' + (selectedLaser === d ? ' active' : '');
-    card.innerHTML = `<img src="${d.img}" alt="${d.name}"><div class="label">${d.name}</div><div class="settings-badge">${d.power}% / ${d.speed}</div>`;
+    card.innerHTML = `<img src="${d.img}" alt="${d.name}" loading="lazy" decoding="async" width="300" height="140"><div class="label">${d.name}</div><div class="settings-badge">${d.power}% / ${d.speed}</div>`;
     card.onclick = () => {
       selectedLaser = d;
       document.getElementById('laserSelectedImg').src = d.img;
@@ -565,7 +654,7 @@ function renderPrintPhotos() {
   printModels.forEach(m => {
     const card = document.createElement('div');
     card.className = 'photo-card' + (selectedPrint === m ? ' active' : '');
-    card.innerHTML = `<img src="${m.img}" alt="${m.name}"><div class="label">${m.name}</div><div class="settings-badge">${m.layer}µm</div>`;
+    card.innerHTML = `<img src="${m.img}" alt="${m.name} illustration" loading="lazy" decoding="async" width="300" height="140"><div class="label">${m.name}</div><div class="settings-badge">${m.layer}µm</div>`;
     card.onclick = () => {
       selectedPrint = m;
       document.getElementById('printSelectedImg').src = m.img;
@@ -862,37 +951,38 @@ function generateLaser() {
   if (!selectedLaser) return;
   const text = document.getElementById('laserText').value.trim();
   const d = selectedLaser;
-  const gcode = generatePaths(d, text);
-  const blob = new Blob([gcode], {type:'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `bedwright-${d.name.toLowerCase().replace(/ /g,'-')}.gcode`;
-  a.click();
-  alert(`Real G-code for "${d.name}" ready (${text ? text : 'no text'}).\nTransfer to LaserGRBL/LightBurn and send to Acmer. Test on scrap first.`);
+  let gcode;
+  try { gcode = generatePaths(d, text); }
+  catch (e) { bwToast('Could not make G-code for this design: ' + e.message, true); return; }
+  bwDownload(gcode, `bedwright-${d.name.toLowerCase().replace(/ /g,'-')}.gcode`);
+  bwToast(`G-code for "${d.name}"${text ? ' (' + text + ')' : ''} downloaded. Open it in LaserGRBL or LightBurn. Test on scrap first.`);
 }
 
 function generatePrintJob() {
   if (!selectedPrint) return;
   const m = selectedPrint;
   const card = `Bedwright Ember Job\nModel: ${m.name}\nLayer: ${m.layer} µm\nExposure: ${m.exposure} s\nBurn-in: 4 layers\n\nNext steps:\n1. Download matching STL (search MakerWorld/Printables/Thingiverse for "${m.name}")\n2. Slice in Print Studio or upload to emberprinter.com\n3. Package as .tar.gz and send to Ember`;
-  const blob = new Blob([card], {type:'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ember-${m.name.toLowerCase().replace(/ /g,'-')}.txt`;
-  a.click();
-  alert(`Job card for "${m.name}" downloaded. Slice and send to Ember.`);
+  bwDownload(card, `ember-${m.name.toLowerCase().replace(/ /g,'-')}.txt`);
+  bwToast(`Job card for "${m.name}" downloaded. Slice the STL, then send it to the Ember.`);
 }
 
 
 // ===== Bedwright additions: Ender mode, name-keychain G-code, experimental laser sender =====
-function bwDownload(text, filename) {
-  const blob = new Blob([text], {type: 'text/plain'});
+// Saves text or a Blob as a file. G-code goes out as application/octet-stream so phones
+// keep the .gcode name (Android Chrome can add ".txt" to text/plain downloads).
+function bwDownload(data, filename) {
+  const isTxt = /\.txt$/i.test(filename);
+  const blob = data instanceof Blob ? data : new Blob([data], { type: isTxt ? 'text/plain;charset=utf-8' : 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  // iOS Safari reads the blob after click returns; revoking too early cancels the download.
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000);
 }
 
 let printerChoice = 'ember';
@@ -902,6 +992,7 @@ function setPrinter(p) {
   document.getElementById('printerEnder').className = 'printer-tab' + (p === 'ender' ? ' active' : '');
   document.getElementById('emberMode').style.display = p === 'ember' ? 'block' : 'none';
   document.getElementById('enderMode').style.display = p === 'ender' ? 'block' : 'none';
+  try { localStorage.setItem('bw-printer', p); } catch (_) {}
 }
 
 const enderModels = [
@@ -937,7 +1028,7 @@ function renderEnderPhotos() {
   enderModels.forEach(m => {
     const card = document.createElement('div');
     card.className = 'photo-card' + (selectedEnder === m ? ' active' : '');
-    card.innerHTML = '<img src="' + m.img + '" alt="' + m.name + ' illustration"><div class="label">' + m.name + '</div><div class="settings-badge">PLA</div>';
+    card.innerHTML = '<img src="' + m.img + '" alt="' + m.name + ' illustration" loading="lazy" decoding="async" width="300" height="140"><div class="label">' + m.name + '</div><div class="settings-badge">PLA</div>';
     card.onclick = () => {
       selectedEnder = m;
       document.getElementById('enderSelectedImg').src = m.img;
@@ -1240,7 +1331,7 @@ function makeEnderNameGcode() {
 
 function updateNamePreview() {
   try {
-    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value || 'COLE', document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value, document.getElementById('enderQuality').value);
+    const res = buildNameKeychainGcode(document.getElementById('enderNameText').value || 'MAKER', document.getElementById('enderPlateLen').value, document.getElementById('enderPlateWid').value, document.getElementById('enderQuality').value);
     drawNamePreview(res);
   } catch (e) {}
 }
@@ -1615,8 +1706,16 @@ let fontPromise = null, fontObj = null, fontTried = false;
 function loadOutlineFont() {
   if (fontPromise) return fontPromise;
   fontTried = true;
-  fontPromise = fetch('fonts/DejaVuSans-Bold.ttf').then(r => { if (!r.ok) throw new Error('font ' + r.status); return r.arrayBuffer(); })
-    .then(buf => { if (typeof opentype === 'undefined') throw new Error('opentype missing'); fontObj = opentype.parse(buf); return fontObj; })
+  // opentype.js (250 KB) is loaded here, after first paint, instead of blocking the page.
+  const libReady = (typeof opentype !== 'undefined') ? Promise.resolve() : new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/opentype.min.js'; sc.async = true;
+    sc.onload = resolve; sc.onerror = () => reject(new Error('opentype.js did not load'));
+    document.head.appendChild(sc);
+  });
+  const fontBuf = fetch('fonts/DejaVuSans-Bold.ttf').then(r => { if (!r.ok) throw new Error('font ' + r.status); return r.arrayBuffer(); });
+  fontPromise = Promise.all([fontBuf, libReady])
+    .then(([buf]) => { if (typeof opentype === 'undefined') throw new Error('opentype missing'); fontObj = opentype.parse(buf); return fontObj; })
     .catch(e => { fontObj = null; console.warn('Outline font unavailable', e); return null; });
   return fontPromise;
 }
@@ -2095,18 +2194,16 @@ function drawGcodePreview(text, canvas, kind) {
 // ---------- My files: UI ----------
 let mfLaserSelection = null; // {name, gcode}
 function setModeFiles() {
-  document.getElementById('laserMode').className = 'mode-tab';
-  document.getElementById('printMode').className = 'mode-tab';
-  document.getElementById('filesMode').className = 'mode-tab active';
   document.getElementById('laserSection').style.display = 'none';
   document.getElementById('printSection').style.display = 'none';
   document.getElementById('filesSection').style.display = 'block';
+  bwSyncTabs('files');
   renderMyFiles();
 }
 const _setMode = setMode;
 setMode = function(m) {
+  if (m === 'files') { setModeFiles(); return; }
   _setMode(m);
-  document.getElementById('filesMode').className = 'mode-tab';
   document.getElementById('filesSection').style.display = 'none';
 };
 
@@ -2127,7 +2224,7 @@ async function mfPick(ev, machine) {
   ev.target.value = '';
   if (!file) return;
   const kind = mfKindOf(file, machine);
-  if (!kind) { mfMsg('Unsupported file type: ' + file.name); return; }
+  if (!kind) { mfMsg('Bedwright cannot use "' + file.name + '". ' + (machine === 'laser' ? 'Pick an SVG, PNG, JPG, WEBP or .gcode/.nc file.' : 'Pick an .stl or .gcode file. For .3mf or .obj models, download the STL version from the model page.')); bwToast('Unsupported file: ' + file.name, true); return; }
   if (file.size > 25 * 1024 * 1024) { mfMsg('File is too large (over 25 MB).'); return; }
   try {
     const item = { id: null, name: file.name.replace(/\.[^.]+$/, ''), fileName: file.name, kind, machine, created: Date.now() };
@@ -2211,7 +2308,7 @@ function mfDownloadName(it) {
 function mfDownloadCurrent() {
   const it = MF.current; if (!it) return;
   it.name = document.getElementById('mfName').value.trim() || it.name;
-  if (it.kind === 'stl') { const a = document.createElement('a'); a.href = URL.createObjectURL(it.blob); a.download = mfDownloadName(it); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return; }
+  if (it.kind === 'stl') { bwDownload(it.blob, mfDownloadName(it)); return; }
   if (!it.gcode) { mfMsg('Nothing to download yet.'); return; }
   bwDownload(it.gcode, mfDownloadName(it));
 }
@@ -2361,6 +2458,46 @@ renderLaserCats();
 renderLaserPhotos();
 renderPrintPhotos();
 </script>
+<section class="card help" id="faq" aria-labelledby="faqTitle">
+  <h2 id="faqTitle" style="font-size:17px; margin:0 0 6px;">Questions</h2>
+  <details><summary><strong>Which machines does Bedwright work with?</strong></summary>
+    <p>Laser files are GRBL G-code sized for the Acmer S1 (about 130 × 130 mm) and work with other small GRBL diode lasers through LaserGRBL or LightBurn. 3D print G-code is made for the Creality Ender 3 and Ender 3 Pro (220 × 220 mm bed, 0.4 mm nozzle, PLA). The Autodesk Ember gets a job card only; it still needs Print Studio to slice.</p></details>
+  <details><summary><strong>Can I slice an STL on my phone?</strong></summary>
+    <p>Yes. Open 3D Print, pick Ender 3, and tap Import &amp; Slice STL. Bedwright previews the model on the bed, lets you rotate and scale it, slices it on the phone and gives you a .gcode file for the microSD card. It does not add supports, so pick models that print without them or lay them flat.</p></details>
+  <details><summary><strong>Can I engrave my own logo or photo?</strong></summary>
+    <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Set the width, power and speed, then download the G-code or save it on the phone.</p></details>
+  <details><summary><strong>Is it free? Are my files uploaded?</strong></summary>
+    <p>It is free and needs no account. Everything runs in your browser and files are saved only on your device. After your first visit it also opens without a signal.</p></details>
+  <details><summary><strong>How do I add it to my home screen?</strong></summary>
+    <p>iPhone (Safari): tap Share, then Add to Home Screen. Android (Chrome): tap the ⋮ menu, then Add to Home screen or Install app.</p></details>
+</section>
+
+<footer class="site-footer">
+  Bedwright is free and runs in your browser. Your files stay on this device.<br>
+  Not affiliated with Acmer, Creality or Autodesk. Always test on scrap and follow your machine's safety rules.
+</footer>
 <script src="stl-slicer-ui.js"></script>
+<script>
+// Open the tab named in the link (#laser, #print, #ender, #files) or the last tab used.
+(function bwInitMode() {
+  const h = (location.hash || '').slice(1).toLowerCase();
+  let m = null;
+  try { m = localStorage.getItem('bw-mode'); } catch (_) {}
+  if (h === 'ender') { setMode('print'); setPrinter('ender'); return; }
+  if (h === 'ember') { setMode('print'); setPrinter('ember'); return; }
+  if (['laser', 'print', 'files'].includes(h)) m = h;
+  if (m === 'files') setModeFiles();
+  else if (m === 'print') {
+    setMode('print');
+    let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
+    if (pr === 'ender' || pr === 'ember') setPrinter(pr);
+  }
+  else bwSyncTabs('laser');
+})();
+// Offline support: cache the app after the first visit so it opens in a shop with no signal.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
 </body>
 </html>

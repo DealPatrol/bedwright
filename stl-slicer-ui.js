@@ -23,12 +23,19 @@ function getStlWorker() {
     STL_STATE.worker = new Worker('stl-slicer-worker.js');
     STL_STATE.worker.onmessage = onStlWorkerMsg;
     STL_STATE.worker.onerror = (e) => {
+      // A crashed worker (for example out of memory on a huge mesh) cannot be reused.
+      try { STL_STATE.worker.terminate(); } catch (_) {}
+      STL_STATE.worker = null;
       STL_STATE.busy = false;
       stlSetProgress(0, '', false);
+      const hadModel = !!STL_STATE.meta;
+      STL_STATE.meta = null; STL_STATE.verts = null;
       const btn = document.getElementById('btnStlSlice');
-      if (btn) btn.disabled = false;
-      const warn = document.getElementById('stlWarn');
-      if (warn) { warn.style.display = 'block'; warn.textContent = 'Slicer worker error: ' + (e.message || 'unknown error'); }
+      if (btn) { btn.disabled = true; btn.textContent = 'Slice for Ender 3'; }
+      const dims = document.getElementById('stlDims');
+      if (dims) dims.textContent = 'The slicer stopped. Open the STL again from My files.';
+      stlShowError('The slicer stopped' + (e && e.message ? ' (' + e.message + ')' : '') + '. ' +
+        (hadModel ? 'The model may be too large for this phone. Try a lower-detail STL, or close other tabs and try again.' : 'Reload the page and try again.'));
     };
   }
   return STL_STATE.worker;
@@ -79,22 +86,40 @@ async function stlLoadItem(item) {
   const scEl = document.getElementById('stlScale');
   if (scEl) scEl.value = '100';
   stlSetProgress(0, '', false);
+  STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.loading = true;
+  drawStl3dPreview();
   const dims = document.getElementById('stlDims');
-  if (dims) dims.innerHTML = 'Loading STL…';
+  if (dims) dims.textContent = 'Reading STL…';
   const warn = document.getElementById('stlWarn');
   if (warn) warn.style.display = 'none';
+  const btn = document.getElementById('btnStlSlice');
+  if (btn) { btn.disabled = true; btn.textContent = 'Reading STL…'; }
 
   try {
+    if (!item.blob) throw new Error('the file data is missing. Import the STL again.');
     const buf = await item.blob.arrayBuffer();
+    if (!buf.byteLength) throw new Error('the file is empty.');
     const w = getStlWorker();
     w.postMessage({ cmd: 'parse', buffer: buf, opt: stlCurrentOpt() }, [buf]);
   } catch (e) {
+    STL_STATE.loading = false;
+    if (btn) btn.textContent = 'Slice for Ender 3';
     if (dims) dims.textContent = 'Could not read STL: ' + e.message;
   }
 }
 
+function stlShowError(msg) {
+  const warn = document.getElementById('stlWarn');
+  if (!warn) return;
+  warn.style.display = 'block';
+  warn.className = 'stl-warn-box err';
+  warn.textContent = msg;
+  warn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 function stlApplyTransform() {
   stlClearResult();
+  if (!STL_STATE.meta || STL_STATE.busy) return;
   const w = getStlWorker();
   w.postMessage({ cmd: 'transform', opt: stlCurrentOpt() });
 }
@@ -122,12 +147,12 @@ function stlScaleFactor(mult) {
 
 function stlRunSlice() {
   if (STL_STATE.busy) return;
-  if (!STL_STATE.meta) return;
+  if (!STL_STATE.meta) { stlShowError('Import an STL file first, then wait for the preview to load.'); return; }
   const opt = stlCurrentOpt();
   STL_STATE.busy = true;
   stlClearResult();
   const btn = document.getElementById('btnStlSlice');
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Slicing…'; }
   stlSetProgress(2, 'Starting slicer…', true);
   getStlWorker().postMessage({ cmd: 'slice', opt });
 }
@@ -145,6 +170,9 @@ function stlSetProgress(pct, stage, show) {
 function onStlWorkerMsg(ev) {
   const m = ev.data || {};
   if (m.type === 'parsed' || m.type === 'transformed') {
+    STL_STATE.loading = false;
+    const b = document.getElementById('btnStlSlice');
+    if (b) b.textContent = 'Slice for Ender 3';
     STL_STATE.verts = m.verts;
     STL_STATE.meta = m;
     stlRenderMeta();
@@ -154,8 +182,12 @@ function onStlWorkerMsg(ev) {
   } else if (m.type === 'sliced') {
     STL_STATE.busy = false;
     const btn = document.getElementById('btnStlSlice');
-    if (btn) btn.disabled = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Slice again'; }
     stlSetProgress(100, 'Sliced!', false);
+    if (!m.previewLayers || !m.previewLayers.length || !m.gcode) {
+      stlShowError('Slicing finished but produced no layers. The model may be too thin or not a closed solid. Try a larger Scale % or another STL.');
+      return;
+    }
     STL_STATE.slicedGcode = m.gcode;
     STL_STATE.slicedStats = m.stats;
     STL_STATE.previewLayers = m.previewLayers;
@@ -165,15 +197,18 @@ function onStlWorkerMsg(ev) {
     }
     stlRenderResults();
   } else if (m.type === 'error') {
+    const wasLoading = STL_STATE.loading;
     STL_STATE.busy = false;
+    STL_STATE.loading = false;
     const btn = document.getElementById('btnStlSlice');
-    if (btn) btn.disabled = false;
+    if (btn) { btn.textContent = 'Slice for Ender 3'; btn.disabled = !STL_STATE.meta || !!STL_STATE.meta.outOfBounds; }
     stlSetProgress(0, '', false);
-    const warn = document.getElementById('stlWarn');
-    if (warn) {
-      warn.style.display = 'block';
-      warn.className = 'stl-warn-box err';
-      warn.textContent = m.message;
+    if (wasLoading || !STL_STATE.meta) {
+      const dims = document.getElementById('stlDims');
+      if (dims) dims.textContent = 'Could not read this STL.';
+      stlShowError('Could not read this STL: ' + m.message + ' Make sure it is a .stl file (not .3mf or .obj) and that it downloaded completely.');
+    } else {
+      stlShowError('Slicing failed: ' + m.message);
     }
   }
 }
@@ -276,16 +311,17 @@ function stlOnLayerSlide(val) {
 }
 
 function stlDownloadGcode() {
-  if (!STL_STATE.slicedGcode) { mfMsg('Slice the STL first.'); return; }
+  if (!STL_STATE.slicedGcode) { (typeof bwToast === 'function' ? bwToast : mfMsg)('Slice the STL first.', true); return; }
   const it = MF.current;
   const rawName = (document.getElementById('mfName')?.value || (it && it.name) || 'ender-print').trim();
   const base = rawName.replace(/[^\w\- ]+/g, '').trim().replace(/ /g, '-') || 'ender-print';
   const q = document.getElementById('stlQuality')?.value || 'standard';
   bwDownload(STL_STATE.slicedGcode, base + '-' + q + '.gcode');
+  if (typeof bwToast === 'function') bwToast('Downloaded ' + base + '-' + q + '.gcode. Copy it to the Ender\'s microSD card.');
 }
 
 async function stlSaveGcodeToMyFiles() {
-  if (!STL_STATE.slicedGcode) { mfMsg('Slice the STL first.'); return; }
+  if (!STL_STATE.slicedGcode) { (typeof bwToast === 'function' ? bwToast : mfMsg)('Slice the STL first.', true); return; }
   const it = MF.current;
   const rawName = (document.getElementById('mfName')?.value || (it && it.name) || 'ender-print').trim();
   const q = document.getElementById('stlQuality')?.value || 'standard';
@@ -305,6 +341,7 @@ async function stlSaveGcodeToMyFiles() {
   try {
     await mfPut(rec);
     mfMsg('Saved "' + saveName + '" (.gcode) to My files.');
+    if (typeof bwToast === 'function') bwToast('Saved "' + saveName + '" to My files.');
     await renderMyFiles();
   } catch (e) {
     mfMsg('Could not save G-code: ' + e.message);
