@@ -16,9 +16,6 @@ This app gives a simple job card planner. For actual printing tonight:
 2. Slice in Autodesk Print Studio or upload to emberprinter.com if your machine is paired online
 3. Or build a PNG stack + settings JSON and package as .tar.gz for USB
 
-## Live demo
-Once GitHub Pages is enabled on the `main` branch (root), open:
-https://dealpatrol.github.io/bedwright/
 
 ## Usage
 Open index.html on your phone (Safari works). Pick design/material, enter optional initial, generate file, transfer as needed.
@@ -57,3 +54,10 @@ Design thumbnails are generated from each design's own toolpath and served from 
 - Supports binary and ASCII STL files with auto-centering on the 220x220 mm bed (Z = 0), interactive 3D orbit preview, 90-degree X/Y/Z rotation, Lay flat, Scale %, and mm<->inches quick fix.
 - Presets: Fine (0.12 mm), Standard (0.20 mm), Draft (0.28 mm); Infill 15/20/40/100%; Walls 2/3/4; Skirt/Brim/None; default 200 C nozzle / 60 C glass bed, 5 mm Bowden retraction, no G29/M420.
 - Shows estimated print time, filament length/weight, layer count, overhang warnings (>50 deg), and a layer-by-layer toolpath preview slider.
+
+## Install, offline and sharing
+
+- Add to home screen: `manifest.webmanifest` plus icons in `img/` (192, 512, maskable 512, Apple 180).
+- Offline: `sw.js` caches the app on the first visit. It is network-first, so online visits always get the newest files.
+- Links can open a tab directly: `/#laser`, `/#print`, `/#ender`, `/#files`. The last tab used is remembered.
+- SEO: title, description, canonical, Open Graph/Twitter card (`img/og-image.png`, 1200x630), JSON-LD `WebApplication`, `robots.txt`, `sitemap.xml`. All point at https://bedwright.vercel.app; change them if a custom domain is added.
