@@ -1,7 +1,7 @@
 /* Bedwright service worker: lets the app open with no signal after one visit.
    Network first, so an online visit always gets the newest version; the cache is only a fallback. */
 'use strict';
-const CACHE = 'bedwright-v1';
+const CACHE = 'bedwright-v2';
 const CORE = [
   '/',
   '/index.html',
@@ -12,13 +12,24 @@ const CORE = [
   '/fonts/DejaVuSans-Bold.ttf',
   '/manifest.webmanifest',
   '/favicon.png',
-  '/img/icon-192.png'
+  '/img/icon-192.png',
+  '/img/icon-512.png',
+  '/img/icon-maskable-512.png'
 ];
+
+// Also store every design picture the page uses, so the first offline visit has its thumbnails.
+// The list is read from index.html, so new pictures are picked up without editing this file.
+function pagePictures() {
+  return fetch('/index.html', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((html) => Array.from(new Set(html.match(/img\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|svg|gif)/g) || [])).map((u) => '/' + u))
+    .catch(() => []);
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => null))))
+    Promise.all([caches.open(CACHE), pagePictures()])
+      .then(([c, pics]) => Promise.all(CORE.concat(pics.filter((u) => !CORE.includes(u))).map((u) => c.add(u).catch(() => null))))
       .then(() => self.skipWaiting())
   );
 });

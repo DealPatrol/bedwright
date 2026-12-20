@@ -591,7 +591,9 @@ function bwSyncTabs(m) {
   const ls = document.getElementById('laserSafety');
   if (ls) ls.style.display = m === 'print' ? 'none' : 'block';
   try { localStorage.setItem('bw-mode', m); } catch (_) {}
-  if (location.hash !== '#' + m && history.replaceState) history.replaceState(null, '', '#' + m);
+  // In Print the link names the printer (#ember or #ender), so a copied or reloaded link keeps it.
+  const h = '#' + (m === 'print' ? printerChoice : m);
+  if (location.hash !== h && history.replaceState) history.replaceState(null, '', h);
 }
 function setMode(m) {
   document.getElementById('laserSection').style.display = m==='laser' ? 'block' : 'none';
@@ -993,6 +995,8 @@ function setPrinter(p) {
   document.getElementById('emberMode').style.display = p === 'ember' ? 'block' : 'none';
   document.getElementById('enderMode').style.display = p === 'ender' ? 'block' : 'none';
   try { localStorage.setItem('bw-printer', p); } catch (_) {}
+  const ps = document.getElementById('printSection');
+  if (ps && ps.style.display === 'block') bwSyncTabs('print');
 }
 
 const enderModels = [
@@ -2478,22 +2482,26 @@ renderPrintPhotos();
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script>
-// Open the tab named in the link (#laser, #print, #ender, #files) or the last tab used.
-(function bwInitMode() {
+// Open the tab named in the link (#laser, #print, #ender, #ember, #files) or the last tab used.
+// Returns false when the hash names no tab, so other in-page links are left alone.
+function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
-  let m = null;
-  try { m = localStorage.getItem('bw-mode'); } catch (_) {}
-  if (h === 'ender') { setMode('print'); setPrinter('ender'); return; }
-  if (h === 'ember') { setMode('print'); setPrinter('ember'); return; }
-  if (['laser', 'print', 'files'].includes(h)) m = h;
+  if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
+  let m = ['laser', 'print', 'files'].includes(h) ? h : null;
+  if (!m && !useStored) return false;
+  if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
   if (m === 'files') setModeFiles();
   else if (m === 'print') {
-    setMode('print');
     let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
     if (pr === 'ender' || pr === 'ember') setPrinter(pr);
+    setMode('print');
   }
-  else bwSyncTabs('laser');
-})();
+  else setMode('laser');
+  return true;
+}
+bwApplyHash(true);
+// A shortcut or link that changes only the #part while the page is open should switch tabs too.
+window.addEventListener('hashchange', () => { bwApplyHash(false); });
 // Offline support: cache the app after the first visit so it opens in a shop with no signal.
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
