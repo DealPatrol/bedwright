@@ -1,5 +1,10 @@
-/* Bedwright in-app Ender 3 STL Slicer UI + 3D Preview + Layer Preview */
+/* Bedwright in-app STL / 3MF slicer UI + 3D Preview + Layer Preview */
 'use strict';
+
+function stlBed() {
+  const p = (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { bedX: 220, bedY: 220, bedZ: 250, name: 'printer' };
+  return { x: p.bedX || 220, y: p.bedY || 220, z: p.bedZ || 250, name: p.name || 'printer' };
+}
 
 const STL_STATE = {
   worker: null,
@@ -34,9 +39,9 @@ function getStlWorker() {
       STL_STATE.loading = false;
       STL_STATE.meta = null; STL_STATE.verts = null;
       const btn = document.getElementById('btnStlSlice');
-      if (btn) { btn.disabled = true; btn.textContent = 'Slice for Ender 3'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Slice for printer'; }
       const dims = document.getElementById('stlDims');
-      if (dims) dims.textContent = 'The slicer stopped. Open the STL again from My files.';
+      if (dims) dims.textContent = 'The slicer stopped. Open the STL or 3MF again from My files.';
       stlShowError('The slicer stopped' + (e && e.message ? ' (' + e.message + ')' : '') + '. ' +
         (hadModel ? 'The model may be too large for this phone. Try a lower-detail STL, or close other tabs and try again.' : 'Reload the page and try again.'));
     };
@@ -58,7 +63,7 @@ function stlCurrentOpt() {
   const it = MF.current;
   const num = (id, def) => { const el = document.getElementById(id); const v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : def; };
   const val = (id, def) => { const el = document.getElementById(id); return el ? el.value : def; };
-  return {
+  const base = {
     name: (document.getElementById('mfName')?.value || (it && it.name) || 'model').trim(),
     scalePct: Math.max(1, num('stlScale', 100)),
     rotX: STL_STATE.rotX,
@@ -71,6 +76,7 @@ function stlCurrentOpt() {
     nozzleTemp: num('stlNozzle', 200),
     bedTemp: num('stlBed', 60)
   };
+  return (typeof bwSliceOpt === 'function') ? bwSliceOpt(base) : base;
 }
 
 function stlClearResult() {
@@ -92,22 +98,22 @@ async function stlLoadItem(item) {
   STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.loading = true; STL_STATE.pendingTransform = false;
   drawStl3dPreview();
   const dims = document.getElementById('stlDims');
-  if (dims) dims.textContent = 'Reading STL…';
+  if (dims) dims.textContent = (item && item.kind === '3mf') ? 'Reading 3MF…' : 'Reading STL…';
   const warn = document.getElementById('stlWarn');
   if (warn) warn.style.display = 'none';
   const btn = document.getElementById('btnStlSlice');
-  if (btn) { btn.disabled = true; btn.textContent = 'Reading STL…'; }
+  if (btn) { btn.disabled = true; btn.textContent = (item && item.kind === '3mf') ? 'Reading 3MF…' : 'Reading STL…'; }
 
   try {
-    if (!item.blob) throw new Error('the file data is missing. Import the STL again.');
+    if (!item.blob) throw new Error('the file data is missing. Import the model again.');
     const buf = await item.blob.arrayBuffer();
     if (!buf.byteLength) throw new Error('the file is empty.');
     const w = getStlWorker();
     w.postMessage({ cmd: 'parse', buffer: buf, opt: stlCurrentOpt() }, [buf]);
   } catch (e) {
     STL_STATE.loading = false;
-    if (btn) btn.textContent = 'Slice for Ender 3';
-    if (dims) dims.textContent = 'Could not read STL: ' + e.message;
+    if (btn) btn.textContent = 'Slice for printer';
+    if (dims) dims.textContent = 'Could not read model: ' + e.message;
   }
 }
 
@@ -160,7 +166,7 @@ function stlScaleFactor(mult) {
 
 function stlRunSlice() {
   if (STL_STATE.busy) return;
-  if (!STL_STATE.meta) { stlShowError('Import an STL file first, then wait for the preview to load.'); return; }
+  if (!STL_STATE.meta) { stlShowError('Import an STL or 3MF file first, then wait for the preview to load.'); return; }
   const opt = stlCurrentOpt();
   STL_STATE.busy = true;
   stlClearResult();
@@ -185,7 +191,7 @@ function onStlWorkerMsg(ev) {
   if (m.type === 'parsed' || m.type === 'transformed') {
     STL_STATE.loading = false;
     const b = document.getElementById('btnStlSlice');
-    if (b) b.textContent = 'Slice for Ender 3';
+    if (b) b.textContent = 'Slice for printer';
     STL_STATE.verts = m.verts;
     STL_STATE.meta = m;
     stlRenderMeta();
@@ -217,12 +223,12 @@ function onStlWorkerMsg(ev) {
     STL_STATE.busy = false;
     STL_STATE.loading = false;
     const btn = document.getElementById('btnStlSlice');
-    if (btn) { btn.textContent = 'Slice for Ender 3'; btn.disabled = !STL_STATE.meta || !!STL_STATE.meta.outOfBounds; }
+    if (btn) { btn.textContent = 'Slice for printer'; btn.disabled = !STL_STATE.meta || !!STL_STATE.meta.outOfBounds; }
     stlSetProgress(0, '', false);
     if (wasLoading || !STL_STATE.meta) {
       const dims = document.getElementById('stlDims');
-      if (dims) dims.textContent = 'Could not read this STL.';
-      stlShowError('Could not read this STL: ' + m.message + ' Make sure it is a .stl file (not .3mf or .obj) and that it downloaded completely.');
+      if (dims) dims.textContent = 'Could not read this model.';
+      stlShowError('Could not read this model: ' + m.message + ' Use a binary/ASCII .stl or a .3mf with mesh data, and make sure the download finished.');
     } else {
       stlShowError('Slicing failed: ' + m.message);
     }
@@ -237,19 +243,20 @@ function stlRenderMeta() {
   const btn = document.getElementById('btnStlSlice');
   if (!m || !dims) return;
 
+  const bed = stlBed();
   const badge = m.outOfBounds
-    ? '<span class="stl-badge err">Exceeds 220×220×250</span>'
-    : '<span class="stl-badge ok">Fits Ender 3 bed</span>';
+    ? '<span class="stl-badge err">Exceeds ' + bed.x + '×' + bed.y + '×' + bed.z + '</span>'
+    : '<span class="stl-badge ok">Fits ' + bed.name + ' bed</span>';
   dims.innerHTML =
     '<strong>' + m.sizeX.toFixed(1) + ' × ' + m.sizeY.toFixed(1) + ' × ' + m.sizeZ.toFixed(1) + ' mm</strong> ' +
     badge +
     '<div style="font-size:12px; color:var(--muted); margin-top:2px;">' +
-    m.triCount.toLocaleString() + ' triangles' + (m.format ? ' (' + m.format.toUpperCase() + ' STL)' : '') +
-    ' · Auto-centered on 220×220 bed, Z = 0</div>';
+    m.triCount.toLocaleString() + ' triangles' + (m.format ? ' (' + m.format.toUpperCase() + ')' : '') +
+    ' · Auto-centered on ' + bed.x + '×' + bed.y + ' bed, Z = 0</div>';
 
   const warns = [];
   if (m.outOfBounds) {
-    warns.push('Model exceeds the 220 × 220 × 250 mm Ender 3 build volume. Reduce Scale % or tap ÷25.4 if exported in inches.');
+    warns.push('Model exceeds the ' + bed.x + ' × ' + bed.y + ' × ' + bed.z + ' mm build volume. Reduce Scale % or tap ÷25.4 if exported in inches.');
   } else if (Math.max(m.sizeX, m.sizeY, m.sizeZ) < 5) {
     warns.push('Model looks very small (< 5 mm). If it was designed in inches, tap "×25.4 (in→mm)".');
   }
@@ -291,9 +298,10 @@ function stlRenderResults() {
   // Validate generated G-code
   const chk = inspectGcode(STL_STATE.slicedGcode);
   const hasAbl = STL_STATE.slicedGcode.split('\n').some(l => /^\s*(G29|M420)(?!\d)/i.test(l.replace(/;.*$/, '')));
-  const inBounds = chk.minX >= -0.01 && chk.maxX <= 220.01 && chk.minY >= -0.01 && chk.maxY <= 220.01;
+  const bed = stlBed();
+  const inBounds = chk.minX >= -0.01 && chk.maxX <= bed.x + 0.01 && chk.minY >= -0.01 && chk.maxY <= bed.y + 0.01;
   const checkText = (inBounds && !hasAbl && !chk.bad.length)
-    ? '220×220 OK · No ABL'
+    ? bed.x + '×' + bed.y + ' OK · No ABL'
     : 'Check bounds/G-code';
 
   statsEl.innerHTML =
@@ -334,7 +342,7 @@ function stlDownloadGcode() {
   const base = rawName.replace(/[^\w\- ]+/g, '').trim().replace(/ /g, '-') || 'ender-print';
   const q = document.getElementById('stlQuality')?.value || 'standard';
   bwDownload(STL_STATE.slicedGcode, base + '-' + q + '.gcode');
-  if (typeof bwToast === 'function') bwToast('Downloaded ' + base + '-' + q + '.gcode. Copy it to the Ender\'s microSD card.');
+  if (typeof bwToast === 'function') bwToast('Downloaded ' + base + '-' + q + '.gcode. Copy it to the printer memory card or send it with your usual host.');
 }
 
 async function stlSaveGcodeToMyFiles() {
@@ -348,7 +356,7 @@ async function stlSaveGcodeToMyFiles() {
     name: saveName,
     fileName: saveName.replace(/[^\w\- ]+/g, '').replace(/ /g, '-') + '.gcode',
     kind: 'ender-gcode',
-    machine: 'ender',
+    machine: 'print',
     created: Date.now(),
     settings: stlCurrentOpt(),
     gcode: STL_STATE.slicedGcode,
@@ -386,7 +394,8 @@ function drawStl3dPreview() {
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
 
   // Camera centered on model midpoint (or bed center)
-  const cx0 = 110, cy0 = 110, cz0 = Math.min(m.sizeZ * 0.45, 80);
+  const bed = stlBed();
+  const cx0 = bed.x / 2, cy0 = bed.y / 2, cz0 = Math.min(m.sizeZ * 0.45, 80);
   // Auto-scale so both the model and bed context are clearly visible
   const span = Math.max(m.sizeX, m.sizeY, m.sizeZ, 40) * 1.65;
   const viewSpan = Math.min(280, Math.max(span, 60));
@@ -401,32 +410,32 @@ function drawStl3dPreview() {
     return [W / 2 + x1 * pxScale, H * 0.56 - y2 * pxScale, z2];
   };
 
-  // Draw 220x220 Ender build plate grid at Z=0
   ctx.strokeStyle = '#dfd8cc';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let g = 0; g <= 220; g += 20) {
-    const a = proj(g, 0, 0), b = proj(g, 220, 0);
+  const gridStep = bed.x > 280 || bed.y > 280 ? 25 : 20;
+  for (let g = 0; g <= bed.x + 0.01; g += gridStep) {
+    const a = proj(g, 0, 0), b = proj(g, bed.y, 0);
     ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-    const c = proj(0, g, 0), d = proj(220, g, 0);
+  }
+  for (let g = 0; g <= bed.y + 0.01; g += gridStep) {
+    const c = proj(0, g, 0), d = proj(bed.x, g, 0);
     ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
   }
   ctx.stroke();
 
-  // Bed border
-  const b0 = proj(0, 0, 0), b1 = proj(220, 0, 0), b2 = proj(220, 220, 0), b3 = proj(0, 220, 0);
+  const b0 = proj(0, 0, 0), b1 = proj(bed.x, 0, 0), b2 = proj(bed.x, bed.y, 0), b3 = proj(0, bed.y, 0);
   ctx.strokeStyle = m.outOfBounds ? '#c0392b' : '#b08d57';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b3[0], b3[1]); ctx.closePath();
   ctx.stroke();
 
-  // Front label
-  const fr = proj(110, -10, 0);
+  const fr = proj(bed.x / 2, -10, 0);
   ctx.fillStyle = '#8b8378';
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('FRONT (220 mm)', fr[0], fr[1]);
+  ctx.fillText('FRONT (' + bed.x + ' mm)', fr[0], fr[1]);
   ctx.textAlign = 'left';
 
   // Collect triangles (subsample cleanly if very high poly so phone stays snappy)
@@ -517,10 +526,11 @@ function drawStlLayerPreview(layerIdx) {
   // Compute bounding box from model meta + margin so preview fills canvas cleanly
   const m = STL_STATE.meta;
   const pad = 8;
+  const bed = stlBed();
   const minX = m ? Math.max(0, m.minX - pad) : 0;
-  const maxX = m ? Math.min(220, m.maxX + pad) : 220;
+  const maxX = m ? Math.min(bed.x, m.maxX + pad) : bed.x;
   const minY = m ? Math.max(0, m.minY - pad) : 0;
-  const maxY = m ? Math.min(220, m.maxY + pad) : 220;
+  const maxY = m ? Math.min(bed.y, m.maxY + pad) : bed.y;
   const span = Math.max(maxX - minX, maxY - minY, 10);
   const sc = (Math.min(W, H) - 24) / span;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
