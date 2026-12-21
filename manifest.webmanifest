@@ -1,7 +1,7 @@
 {
-  "name": "Bedwright — Laser & Ender 3 G-code Maker",
+  "name": "Bedwright — Laser & 3D Printer G-code Maker",
   "short_name": "Bedwright",
-  "description": "Free phone-friendly G-code maker for Acmer laser engravers and the Creality Ender 3, with Autodesk Ember job cards. Files stay on your device.",
+  "description": "Free phone-friendly G-code maker for common lasers and 3D printers, with Autodesk Ember job cards. Files stay on your device.",
   "id": "/",
   "start_url": "/?source=homescreen",
   "scope": "/",
@@ -17,7 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Laser designs", "url": "/#laser", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Slice an STL for Ender 3", "url": "/#ender", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Slice STL or 3MF", "url": "/#ender", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
     { "name": "My files", "url": "/#files", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] }
   ]
 }

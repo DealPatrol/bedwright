@@ -16,7 +16,7 @@ function bwDeviceSetup() {
   const laserNote = document.getElementById('laserDeviceNote');
   if (laserNote) {
     laserNote.textContent = BW_IOS
-      ? 'iPhone / iPad: tap a design and its G-code is made right away. Tap Download to save it in the Files app, then send it to the Acmer from a computer with LaserGRBL or LightBurn. iPhone browsers cannot connect to the laser over USB, so the laser cannot be started from this page.'
+      ? 'iPhone / iPad: tap a design and its G-code is made right away. Tap Download to save it in the Files app, then send it to the laser from a computer with LaserGRBL or LightBurn. iPhone browsers cannot connect to the laser over USB, so the laser cannot be started from this page.'
       : BW_USB_POSSIBLE
         ? 'Tap a design and its G-code is made right away. If the laser is already connected over USB below, the tap asks the safety check and then sends it. To connect, tap Connect laser and pick the laser in the browser\'s USB list.'
         : 'Tap a design and its G-code is made right away. This browser cannot reach USB devices, so download the .gcode and send it with a G-code sender.';
@@ -88,8 +88,12 @@ function bwLaserPrepare(reason) {
   if (box) box.style.display = 'block';
   const lines = g.split('\n').filter(l => l.trim()).length;
   const made = 'G-code for "' + OT_LASER.name + '" is ready (' + lines + ' lines, ' + d.power + '% power, ' + d.speed + ' mm/min, ' + (laserQuality === 'fast' ? 'Fast' : 'Quality') + (laserFillOn ? ', filled' : '') + '). ';
+  // Keep the active send message on screen if a job is already streaming.
+  if (OT_LASER.sending || (typeof GRBL !== 'undefined' && GRBL.running)) return g;
   if (BW_IOS) {
     bwSetStatus('laserTapStatus', made + 'Tap Download to save it in Files. The laser is not started from an iPhone; send the file from a computer.', '');
+  } else if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) {
+    bwSetStatus('laserTapStatus', made + 'This machine is export-only. Download GRBL G-code, SVG or DXF and open it in LightBurn or RDWorks.', 'warn');
   } else if (GRBL.connected) {
     bwSetStatus('laserTapStatus', made + 'The laser is connected over USB.', '');
   } else if (BW_USB_POSSIBLE) {
@@ -105,6 +109,7 @@ async function bwOnLaserDesignTap() {
   const g = bwLaserPrepare('tap');
   if (!g) return;
   if (BW_IOS || !GRBL.connected) return;
+  if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) return;
   if (GRBL.running || OT_LASER.sending) {
     bwSetStatus('laserTapStatus', 'A laser job is already running. Press Stop before starting another.', 'warn');
     return;
@@ -119,11 +124,15 @@ async function bwOnLaserDesignTap() {
   bwStopBar(true, 'Sending "' + name + '" to the laser…');
   try {
     bwSetStatus('laserTapStatus', 'Sending "' + name + '" to the laser. Stay with it. Use Stop to halt.', 'busy');
-    await laserStream(lines, 'Engraving');
-    const stopped = GRBL.stopFlag;
-    bwSetStatus('laserTapStatus', stopped
-      ? 'Stopped. The laser job was halted.'
-      : 'All lines of "' + name + '" were sent to the laser. Wait for it to finish moving, and stay with it.', stopped ? 'warn' : '');
+    const result = await laserStream(lines, 'Engraving');
+    if (result && result.ok) {
+      bwSetStatus('laserTapStatus', 'All lines of "' + name + '" were sent to the laser. Wait for it to finish moving, and stay with it.', '');
+    } else if (result && result.stopped) {
+      bwSetStatus('laserTapStatus', 'Stopped. The laser job was halted.', 'warn');
+    } else {
+      const why = (result && result.error) ? result.error : 'the sender stopped before every line was acknowledged';
+      bwSetStatus('laserTapStatus', 'The laser job did not finish. ' + why + '. Check the laser, then try again or download the G-code.', 'err');
+    }
   } finally {
     OT_LASER.sending = false;
     bwStopBar(false);
@@ -132,6 +141,18 @@ async function bwOnLaserDesignTap() {
 
 // Settings changed after a tap: refresh the prepared file, never send on its own.
 function bwLaserSettingsChanged() {
+  if (OT_LASER.sending || (typeof GRBL !== 'undefined' && GRBL.running)) {
+    // Rebuild the file for later download, but do not hide the live sending status.
+    if (selectedLaser) {
+      try {
+        const text = (document.getElementById('laserText').value || '').trim();
+        OT_LASER.gcode = generatePaths(selectedLaser, text);
+        OT_LASER.name = selectedLaser.name + (text ? ' (' + text + ')' : '');
+        OT_LASER.fileName = bwLaserFileName(selectedLaser, text);
+      } catch (_) {}
+    }
+    return;
+  }
   if (OT_LASER.gcode && selectedLaser) bwLaserPrepare('change');
 }
 ['laserText'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', bwLaserSettingsChanged); });
@@ -611,7 +632,14 @@ BW_READY_PRINTS.forEach(m => {
 });
 
 // ---------- Ender one-tap slicing with its own worker (does not disturb My files) ----------
-const OT_PRINT = { worker: null, seq: 0, gcode: null, model: null, fileName: '', stats: null };
+const OT_PRINT = { worker: null, seq: 0, gcode: null, model: null, fileName: '', stats: null, stl: null, stlReady: false, stlModelId: null };
+
+function bwSetPrintStlButton(ready) {
+  const btn = document.getElementById('enderTapStl');
+  if (!btn) return;
+  btn.disabled = !ready;
+  btn.textContent = ready ? "Download this model's STL" : 'STL available after slicing finishes';
+}
 
 function bwSliceBuffer(buf, opt) {
   return new Promise((resolve, reject) => {
@@ -622,7 +650,7 @@ function bwSliceBuffer(buf, opt) {
     w.onmessage = ev => {
       const m = ev.data || {};
       if (m.type === 'parsed') {
-        if (m.outOfBounds) { reject(new Error('the model does not fit the Ender 3 bed')); return; }
+        if (m.outOfBounds) { reject(new Error('the model does not fit the selected printer bed')); return; }
         w.postMessage({ cmd: 'slice', opt });
       } else if (m.type === 'sliced') {
         try { w.terminate(); } catch (_) {}
@@ -648,7 +676,7 @@ function bwRenderReadyPrints() {
     card.type = 'button';
     card.className = 'photo-card' + (OT_PRINT.model === m ? ' active' : '');
     card.dataset.ready = m.id;
-    card.setAttribute('aria-label', m.name + '. Tap to slice for the Ender 3');
+    card.setAttribute('aria-label', m.name + '. Tap to slice for the selected printer');
     card.innerHTML = bwThumbSvg(m) + '<div class="label">' + m.name + '</div><div class="tap-hint">Tap to slice</div><div class="settings-badge">PLA</div>';
     card.onclick = () => bwOnReadyPrintTap(m);
     grid.appendChild(card);
@@ -658,6 +686,8 @@ function bwRenderReadyPrints() {
 async function bwOnReadyPrintTap(m) {
   const seq = ++OT_PRINT.seq;
   OT_PRINT.model = m; OT_PRINT.gcode = null;
+  OT_PRINT.stl = null; OT_PRINT.stlReady = false; OT_PRINT.stlModelId = null;
+  bwSetPrintStlButton(false);
   bwRenderReadyPrints();
   const box = document.getElementById('enderTapResult');
   box.style.display = 'block';
@@ -665,17 +695,20 @@ async function bwOnReadyPrintTap(m) {
   document.getElementById('enderTapDesc').textContent = m.desc + ' Original Bedwright design.';
   document.getElementById('enderTapActions').style.display = 'none';
   document.getElementById('enderTapStats').innerHTML = '';
-  bwSetStatus('enderTapStatus', 'Slicing "' + m.name + '" for the Ender 3…', 'busy');
+  const printer = (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { name: 'printer', nozzleTemp: 200, bedTemp: 60 };
+  bwSetStatus('enderTapStatus', 'Slicing "' + m.name + '" for ' + printer.name + '…', 'busy');
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   let stl;
   try { stl = m.build(); } catch (e) { bwSetStatus('enderTapStatus', 'Could not build this model: ' + e.message, 'err'); return; }
-  const opt = { name: m.name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: 2, adhesion: 'skirt', nozzleTemp: 200, bedTemp: 60 };
+  const opt = (typeof bwSliceOpt === 'function')
+    ? bwSliceOpt({ name: m.name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: 2, adhesion: 'skirt' })
+    : { name: m.name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: 2, adhesion: 'skirt', nozzleTemp: 200, bedTemp: 60 };
   try {
     const res = await bwSliceBuffer(stl, opt);
     if (seq !== OT_PRINT.seq) return;
     OT_PRINT.gcode = res.gcode;
     OT_PRINT.stats = res.stats;
-    OT_PRINT.fileName = 'ender3-' + m.id + '-standard.gcode';
+    OT_PRINT.fileName = (printer.id || 'printer') + '-' + m.id + '-standard.gcode';
     const s = res.stats;
     document.getElementById('enderTapStats').innerHTML =
       '<div class="stl-stat"><div class="v">' + formatDuration(s.timeSec) + '</div><div class="k">Est. time</div></div>' +
@@ -683,18 +716,22 @@ async function bwOnReadyPrintTap(m) {
       '<div class="stl-stat"><div class="v">' + s.filamentM + ' m · ' + s.filamentG + ' g</div><div class="k">PLA filament</div></div>';
     document.getElementById('enderTapActions').style.display = 'flex';
     bwSetStatus('enderTapStatus', 'Sliced "' + m.name + '". The .gcode is ready to save. ' + bwEnderStartNote(), '');
-    // keep the STL so it can be opened in My files for other settings
     OT_PRINT.stl = stl;
+    OT_PRINT.stlReady = true;
+    OT_PRINT.stlModelId = m.id;
+    bwSetPrintStlButton(true);
   } catch (e) {
     if (seq !== OT_PRINT.seq) return;
+    OT_PRINT.stl = null; OT_PRINT.stlReady = false; OT_PRINT.stlModelId = null;
+    bwSetPrintStlButton(false);
     bwSetStatus('enderTapStatus', 'Could not slice "' + m.name + '": ' + e.message + '. Nothing was prepared.', 'err');
   }
 }
 
 function bwEnderStartNote() {
   return BW_IOS
-    ? 'On iPhone, tap Download and choose "Save to Files". Copy it to the Ender\'s microSD card with a compatible card reader (Lightning or USB-C, depending on your iPhone), put the card in the Ender, and start the print from the printer\'s screen.'
-    : 'Copy the .gcode to the Ender\'s microSD card, put the card in the Ender, and start the print from the printer\'s screen. Bedwright cannot start the Ender.';
+    ? 'On iPhone, tap Download and choose "Save to Files". Copy it to the printer\'s memory card with a compatible card reader (Lightning or USB-C, depending on your iPhone), then start the print from the printer\'s screen.'
+    : 'Copy the .gcode to the printer\'s memory card or send it with your usual host, then start the print on the printer. Bedwright cannot start the printer.';
 }
 
 async function bwEnderTapDownload() {
@@ -707,13 +744,16 @@ async function bwEnderTapSave() {
   if (!OT_PRINT.gcode) { bwToast('Tap a print design first.', true); return; }
   try {
     const nm = OT_PRINT.model.name + ' (standard)';
-    await mfPut({ id: mfId(), name: nm, fileName: OT_PRINT.fileName, kind: 'ender-gcode', machine: 'ender', created: Date.now(), gcode: OT_PRINT.gcode, text: OT_PRINT.gcode, blob: null });
+    await mfPut({ id: mfId(), name: nm, fileName: OT_PRINT.fileName, kind: 'ender-gcode', machine: 'print', created: Date.now(), gcode: OT_PRINT.gcode, text: OT_PRINT.gcode, blob: null });
     await renderMyFiles();
     bwToast('Saved "' + nm + '" to My files.');
   } catch (e) { bwToast('Could not save: ' + e.message, true); }
 }
 async function bwEnderTapDownloadStl() {
-  if (!OT_PRINT.stl || !OT_PRINT.model) return;
+  if (!OT_PRINT.stlReady || !OT_PRINT.stl || !OT_PRINT.model || OT_PRINT.stlModelId !== OT_PRINT.model.id) {
+    bwToast('Wait until this model finishes slicing before downloading its STL.', true);
+    return;
+  }
   await bwSaveFile(new Blob([OT_PRINT.stl], { type: 'model/stl' }), 'bedwright-' + OT_PRINT.model.id + '.stl');
 }
 
@@ -721,7 +761,7 @@ async function bwEnderTapDownloadStl() {
 function bwOnEnderModelTap(m) {
   const el = document.getElementById('enderSourceNote');
   if (el) el.textContent = 'STL source: ' + m.source + '. The files page lists ' + m.stl + '. Bedwright does not include this model\'s STL, so it was not sliced. Download the STL from the model page, then tap "Slice downloaded STL in Bedwright". ' +
-    (BW_IOS ? 'After slicing, save the .gcode to Files and copy it to the microSD card with a card reader; start the print on the Ender\'s screen.' : 'The sliced .gcode goes on the microSD card, and the print is started on the Ender\'s screen.');
+    (BW_IOS ? 'After slicing, save the .gcode to Files and copy it to the memory card with a card reader; start the print on the printer screen.' : 'The sliced .gcode goes on the memory card, and the print is started on the printer screen.');
 }
 
 // Name keychain generator: keep its note accurate on iPhone.
@@ -731,9 +771,10 @@ function bwOnEnderModelTap(m) {
   makeEnderNameGcode = function() {
     orig();
     const info = document.getElementById('enderGcodeInfo');
-    if (info) info.textContent = info.textContent.replace('Copy it to the microSD card or send it with Octo4a.', 'Save it to Files, copy it to the microSD card with a card reader, and start the print on the Ender\'s screen.');
+    if (info) info.textContent = info.textContent.replace('Copy it to the microSD card or send it with Octo4a.', 'Save it to Files, copy it to the memory card with a card reader, and start the print on the printer screen.');
   };
 })();
 
 bwDeviceSetup();
 bwRenderReadyPrints();
+bwSetPrintStlButton(false);

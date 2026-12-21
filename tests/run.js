@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const root = path.join(__dirname, '..');
+const profiles = require('../js/bw-profiles.js');
+const exp = require('../js/bw-export.js');
+const grid = require('../js/bw-testgrid.js');
+const threemf = require('../js/bw-3mf.js');
+const trace = require('../js/bw-trace.js');
+
+let passed = 0;
+function test(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { passed++; console.log('ok  ' + name); })
+    .catch(err => { console.error('not ok  ' + name); console.error(err && err.stack || err); process.exitCode = 1; });
+}
+
+function loadJson(rel) { return JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8')); }
+
+async function main() {
+  const lasers = loadJson('profiles/lasers.json');
+  const printers = loadJson('profiles/printers.json');
+  const materials = loadJson('profiles/materials.json');
+  profiles.loadFromObjects(lasers, printers, materials);
+
+  await test('laser profiles cover required machines', () => {
+    const ids = lasers.profiles.map(p => p.id);
+    ['acmer-s1', 'acmer-p1', 'acmer-p2', 'ortur-lm3', 'atomstack', 'sculpfun', 'longer-ray5', 'xtool-d1', 'xtool-d1-pro', 'creality-falcon', 'generic-grbl', 'co2-ruida']
+      .forEach(id => assert.ok(ids.includes(id), 'missing ' + id));
+    const ruida = lasers.profiles.find(p => p.id === 'co2-ruida');
+    assert.strictEqual(ruida.exportOnly, true);
+    const s1 = lasers.profiles.find(p => p.id === 'acmer-s1');
+    assert.strictEqual(s1.workX, 130);
+    assert.strictEqual(s1.sMax, 1000);
+    assert.strictEqual(s1.laserMode, 'M4');
+  });
+
+  await test('printer profiles cover required machines and firmware', () => {
+    const ids = printers.profiles.map(p => p.id);
+    ['ender-3', 'ender-3-pro', 'ender-3-v3', 'creality-k1', 'prusa-mk3s', 'prusa-mk4', 'prusa-mini', 'bambu-a1', 'bambu-a1-mini', 'bambu-p1s', 'bambu-x1c', 'elegoo-neptune', 'anycubic-kobra', 'voron', 'generic-fdm']
+      .forEach(id => assert.ok(ids.includes(id), 'missing ' + id));
+    const k1 = printers.profiles.find(p => p.id === 'creality-k1');
+    assert.strictEqual(k1.firmware, 'klipper');
+    const e3 = printers.profiles.find(p => p.id === 'ender-3');
+    assert.strictEqual(e3.bedX, 220);
+    const start = profiles.printerStartGcode(profiles.mergePrinter(e3));
+    assert.ok(start.some(l => /G28/.test(l)));
+    const kstart = profiles.printerStartGcode(profiles.mergePrinter(k1));
+    assert.ok(kstart.some(l => /G28/.test(l)));
+  });
+
+  await test('custom laser overlay changes S-max and bed', () => {
+    profiles.setLaserId('generic-grbl');
+    const p = profiles.saveLaserCustom({ workX: 500, workY: 300, sMax: 255, laserMode: 'M3', wattage: 40 });
+    assert.strictEqual(p.workX, 500);
+    assert.strictEqual(p.sMax, 255);
+    assert.strictEqual(p.laserMode, 'M3');
+    assert.strictEqual(p.wattageTier, '40W+');
+    profiles.setLaserId('acmer-s1');
+  });
+
+  await test('material presets keyed by material, wattage and operation', () => {
+    const hit = profiles.lookupPreset('basswood', '10W', 'cut');
+    assert.ok(hit);
+    assert.ok(hit.power > 0 && hit.speed > 0 && hit.passes >= 1);
+    const saved = profiles.saveUserPreset({ material: 'basswood', tier: '10W', op: 'cut', power: 77, speed: 222, passes: 2 });
+    assert.strictEqual(saved.power, 77);
+    const again = profiles.lookupPreset('basswood', '10W', 'cut');
+    assert.strictEqual(again.source, 'saved');
+    assert.strictEqual(again.power, 77);
+  });
+
+  await test('profile G-code uses S-max and M3/M4', () => {
+    const p = profiles.mergeLaser(lasers.profiles.find(x => x.id === 'generic-grbl'), { sMax: 255, laserMode: 'M3', wattage: 10 });
+    const sVal = Math.round(50 / 100 * p.sMax);
+    const line = p.laserMode + ' S' + sVal;
+    assert.strictEqual(line, 'M3 S128');
+    const g = grid.buildTestGrid(p);
+    assert.ok(g.gcode.includes('M3 S'));
+    assert.ok(!g.gcode.includes('M4 S'));
+    assert.ok(g.gcode.includes('G21'));
+  });
+
+  await test('test grid stays inside the selected bed', () => {
+    const s1 = lasers.profiles.find(p => p.id === 'acmer-s1');
+    const g = grid.buildTestGrid(s1);
+    assert.ok(g.widthMm <= s1.workX + 0.01);
+    assert.ok(g.heightMm <= s1.workY + 0.01);
+    assert.ok(g.paths.length > 10);
+    const svg = exp.pathsToSvg(g.paths, { widthMm: g.widthMm, heightMm: g.heightMm, margin: 0, name: 'grid' });
+    assert.ok(svg.includes('mm'));
+    assert.ok(svg.includes('viewBox'));
+    const dxf = exp.pathsToDxf(g.paths);
+    assert.ok(dxf.includes('LWPOLYLINE'));
+    assert.ok(dxf.includes('ENGRAVE') || dxf.includes('FILL'));
+    assert.ok(dxf.includes('$INSUNITS'));
+  });
+
+  await test('SVG/DXF export preserves mm size and cut layer', () => {
+    const paths = [
+      { pts: [[0, 0], [20, 0], [20, 10], [0, 10]], closed: true, layer: 'cut' },
+      { pts: [[2, 2], [8, 2]], closed: false, layer: 'engrave' }
+    ];
+    const svg = exp.pathsToSvg(paths, { name: 'box', margin: 0, widthMm: 20, heightMm: 10 });
+    assert.ok(svg.includes('width="20.000mm"'));
+    assert.ok(svg.includes('data-layer="cut"'));
+    assert.ok(svg.includes('#ff0000'));
+    const dxf = exp.pathsToDxf(paths);
+    assert.ok(dxf.includes('CUT'));
+    assert.ok(dxf.includes('20.0000') || dxf.includes('20.0'));
+  });
+
+  await test('3MF cube parses to 12 triangles', async () => {
+    const buf = threemf.makeCube3mf(10);
+    const mesh = await threemf.parse3mf(buf);
+    assert.strictEqual(mesh.triCount, 12);
+    assert.strictEqual(mesh.format, '3mf');
+    let max = 0;
+    for (let i = 0; i < mesh.verts.length; i++) max = Math.max(max, mesh.verts[i]);
+    assert.ok(max >= 9.9 && max <= 10.1);
+  });
+
+  await test('corrupt 3MF reports a clear error', async () => {
+    await assert.rejects(() => threemf.parse3mf(new Uint8Array([1, 2, 3, 4])), /3MF|ZIP|small/i);
+    const bad = threemf.zipStore({ 'readme.txt': 'no model here' });
+    await assert.rejects(() => threemf.parse3mf(bad), /no 3D model/i);
+  });
+
+  await test('auto-trace finds a square outline', () => {
+    const w = 40, h = 40;
+    const gray = new Float32Array(w * h).fill(255);
+    for (let y = 10; y < 30; y++) for (let x = 10; x < 30; x++) gray[y * w + x] = 0;
+    const traced = trace.traceBitmap(gray, w, h, { threshold: 128, pxPerMm: 4, smoothing: 0 });
+    assert.ok(traced.paths.length >= 1);
+    assert.ok(traced.paths[0].pts.length >= 4);
+    const svg = exp.pathsToSvg(traced.paths, { name: 'trace' });
+    assert.ok(svg.includes('<path'));
+  });
+
+  await test('background removal keys out corner color', () => {
+    const w = 16, h = 16;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      data[i * 4] = 250; data[i * 4 + 1] = 250; data[i * 4 + 2] = 250; data[i * 4 + 3] = 255;
+    }
+    for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) {
+      const i = (y * w + x) * 4;
+      data[i] = 10; data[i + 1] = 10; data[i + 2] = 10;
+    }
+    const out = trace.removeBackground(data, w, h, { tolerance: 30, feather: 4 });
+    assert.strictEqual(out.data[3], 0); // corner became transparent
+    const mid = ((8 * w + 8) * 4) + 3;
+    assert.ok(out.data[mid] > 200);
+  });
+
+  await test('one-tap send result treats GRBL alarm as failure', () => {
+    const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(src.includes('GRBL.streamError'));
+    assert.ok(src.includes('ok: !GRBL.stopFlag && !GRBL.streamError && sent === lines.length'));
+    const tap = fs.readFileSync(path.join(root, 'one-tap.js'), 'utf8');
+    assert.ok(tap.includes('The laser job did not finish'));
+    assert.ok(tap.includes('result && result.ok'));
+    assert.ok(!/All lines of .* were sent to the laser[\s\S]{0,80}stopped \? 'warn' : ''/.test(tap));
+  });
+
+  await test('settings changes keep sending status while a job is streaming', () => {
+    const tap = fs.readFileSync(path.join(root, 'one-tap.js'), 'utf8');
+    assert.ok(tap.includes('if (OT_LASER.sending || (typeof GRBL !== \'undefined\' && GRBL.running)) return g;'));
+    assert.ok(tap.includes('do not hide the live sending status'));
+  });
+
+  await test('STL download is blocked until the current model is ready', () => {
+    const tap = fs.readFileSync(path.join(root, 'one-tap.js'), 'utf8');
+    assert.ok(tap.includes('OT_PRINT.stlReady = false'));
+    assert.ok(tap.includes('OT_PRINT.stlModelId !== OT_PRINT.model.id'));
+    assert.ok(tap.includes('Wait until this model finishes slicing'));
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="enderTapStl"') && html.includes('disabled'));
+  });
+
+  await test('UI copy is no longer Acmer-only or Ender-only', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('My Laser'));
+    assert.ok(html.includes('My 3D Printer'));
+    assert.ok(html.includes('>Laser</button>'));
+    assert.ok(!html.includes('Laser (Acmer)'));
+    assert.ok(html.includes('Import &amp; Slice STL / 3MF'));
+  });
+
+  await test('service worker caches new Phase 1 assets', () => {
+    const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    ['/js/bw-profiles.js', '/js/bw-3mf.js', '/profiles/lasers.json', '/profiles/printers.json', '/profiles/materials.json']
+      .forEach(f => assert.ok(sw.includes(f), 'sw missing ' + f));
+  });
+
+  // Simulated laserStream result helper matching the patched sender contract
+  await test('laserStream contract: alarm, timeout and stop are not success', () => {
+    function result(sent, total, stop, err) {
+      return { ok: !stop && !err && sent === total, stopped: !!stop, error: err, sent, total };
+    }
+    assert.strictEqual(result(10, 10, false, null).ok, true);
+    assert.strictEqual(result(4, 10, false, 'ALARM:1').ok, false);
+    assert.strictEqual(result(4, 10, false, 'Timed out waiting for ok').ok, false);
+    assert.strictEqual(result(4, 10, true, null).ok, false);
+  });
+
+  console.log('\n' + passed + ' checks passed');
+}
+
+main();

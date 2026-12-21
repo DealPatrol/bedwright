@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+'use strict';
+
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+
+const PORT = 8765;
+const DEBUG = 9223;
+const chrome = process.env.CHROME || '/usr/bin/google-chrome';
+
+function get(url) {
+  return new Promise((resolve, reject) => {
+    http.get(url, res => {
+      let d = '';
+      res.on('data', c => d += c);
+      res.on('end', () => resolve(d));
+    }).on('error', reject);
+  });
+}
+
+async function waitJson(url, tries) {
+  for (let i = 0; i < (tries || 40); i++) {
+    try { return JSON.parse(await get(url)); } catch (_) { await new Promise(r => setTimeout(r, 150)); }
+  }
+  throw new Error('Chrome debugger did not start');
+}
+
+class Cdp {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.id = 0;
+    this.pending = new Map();
+    this.events = [];
+    this.ws.addEventListener('message', ev => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method) this.events.push(msg);
+    });
+  }
+  ready() {
+    return new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve);
+      this.ws.addEventListener('error', reject);
+    });
+  }
+  send(method, params) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params: params || {} }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+  close() { try { this.ws.close(); } catch (_) {} }
+}
+
+async function evaluate(cdp, expr) {
+  const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || ''));
+  return r.result.value;
+}
+
+async function main() {
+  const userDir = fs.mkdtempSync('/tmp/bw-chrome-');
+  const proc = spawn(chrome, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+    '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + userDir, 'about:blank'
+  ], { stdio: 'ignore' });
+  const errors = [];
+  try {
+    const version = await waitJson('http://127.0.0.1:' + DEBUG + '/json/version');
+    const pages = await waitJson('http://127.0.0.1:' + DEBUG + '/json/list');
+    const page = pages.find(p => p.type === 'page') || pages[0];
+    const cdp = new Cdp(page.webSocketDebuggerUrl);
+    await cdp.ready();
+    await cdp.send('Runtime.enable');
+    await cdp.send('Page.enable');
+    await cdp.send('Console.enable');
+    cdp.ws.addEventListener('message', ev => {
+      const msg = JSON.parse(ev.data);
+      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        errors.push((msg.params.args || []).map(a => a.value || a.description).join(' '));
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        errors.push(msg.params.exceptionDetails.text + ' ' + ((msg.params.exceptionDetails.exception || {}).description || ''));
+      }
+    });
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:' + PORT + '/' });
+    await new Promise(r => setTimeout(r, 1800));
+
+    const title = await evaluate(cdp, 'document.title');
+    if (!/Laser/.test(title)) throw new Error('Unexpected title: ' + title);
+
+    const laserCount = await evaluate(cdp, 'document.getElementById("laserProfileSelect").options.length');
+    if (laserCount < 12) throw new Error('Laser picker missing profiles: ' + laserCount);
+    const printerCount = await evaluate(cdp, 'document.getElementById("printerProfileSelect").options.length');
+    if (printerCount < 15) throw new Error('Printer picker missing profiles: ' + printerCount);
+
+    const tab = await evaluate(cdp, 'document.getElementById("laserMode").textContent');
+    if (tab.trim() !== 'Laser') throw new Error('Laser tab still branded: ' + tab);
+
+    await evaluate(cdp, `document.querySelector('#laserPhotos .photo-card').click()`);
+    await new Promise(r => setTimeout(r, 800));
+    const status = await evaluate(cdp, 'document.getElementById("laserTapStatus").textContent');
+    if (!/G-code for/.test(status)) throw new Error('One-tap laser prepare failed: ' + status);
+
+    await evaluate(cdp, 'bwMakeTestGrid()');
+    const gridStatus = await evaluate(cdp, 'document.getElementById("testGridStatus").textContent');
+    if (!/Test grid ready/.test(gridStatus)) throw new Error('Test grid failed: ' + gridStatus);
+
+    const exportOk = await evaluate(cdp, `(() => {
+      const cur = bwCurrentLaserPaths();
+      const svg = BWExport.pathsToSvg(cur.paths, { name: cur.name });
+      const dxf = BWExport.pathsToDxf(cur.paths);
+      return svg.includes('mm') && dxf.includes('LWPOLYLINE');
+    })()`);
+    if (!exportOk) throw new Error('SVG/DXF export failed');
+
+    await evaluate(cdp, `setMode('print'); setPrinter('ender');`);
+    const printerTab = await evaluate(cdp, 'document.getElementById("printerEnder").textContent');
+    if (!/FDM/.test(printerTab)) throw new Error('Printer tab still Ender-only: ' + printerTab);
+
+    const slice3mf = await evaluate(cdp, `(async () => {
+      const buf = BW3MF.makeCube3mf(12);
+      const mesh = await BW3MF.parse3mf(buf);
+      return mesh.triCount;
+    })()`);
+    if (slice3mf !== 12) throw new Error('Browser 3MF parse failed');
+
+    await evaluate(cdp, `setModeFiles()`);
+    const traceUi = await evaluate(cdp, '!!document.getElementById("traceCard") && !!document.getElementById("traceThreshold")');
+    if (!traceUi) throw new Error('Trace UI missing');
+
+    // Import a generated 3MF through the slicer worker path
+    const parsed = await evaluate(cdp, `(async () => {
+      const bytes = BW3MF.makeCube3mf(10);
+      const blob = new Blob([bytes], { type: 'model/3mf' });
+      const item = { id: null, name: 'cube', fileName: 'cube.3mf', kind: '3mf', machine: 'ender', created: Date.now(), blob };
+      MF.current = item;
+      document.getElementById('mfEditor').style.display = 'block';
+      document.getElementById('mfStlOpts').style.display = 'block';
+      await stlLoadItem(item);
+      await new Promise(r => setTimeout(r, 800));
+      return STL_STATE.meta && STL_STATE.meta.triCount;
+    })()`);
+    if (parsed !== 12) throw new Error('3MF did not load into slicer, triCount=' + parsed);
+
+    const designs = await evaluate(cdp, 'laserDesigns.length');
+    if (designs !== 23) throw new Error('Expected 23 laser designs, got ' + designs);
+    const allDesigns = await evaluate(cdp, `laserDesigns.every(d => { try { return generatePaths(d, "A").includes("G1"); } catch (e) { return false; } })`);
+    if (!allDesigns) throw new Error('One or more built-in laser designs failed to generate');
+    const prints = await evaluate(cdp, 'BW_READY_PRINTS.length');
+    if (prints !== 5) throw new Error('Expected 5 ready prints, got ' + prints);
+
+    const sliced = await evaluate(cdp, `(async () => {
+      const bytes = BW3MF.makeCube3mf(12);
+      const opt = bwSliceOpt({ name: 'cube', scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'draft', infill: 15, walls: 2, adhesion: 'skirt' });
+      const res = await bwSliceBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), opt);
+      return res.stats.layers > 0 && /G28/.test(res.gcode);
+    })()`);
+    if (!sliced) throw new Error('3MF cube did not slice');
+
+    if (errors.length) throw new Error('Console errors:\\n' + errors.join('\\n'));
+    console.log('browser ok');
+    console.log('title:', title);
+    console.log('laser profiles:', laserCount, 'printer profiles:', printerCount);
+    console.log('one-tap:', status.slice(0, 80));
+    cdp.close();
+  } finally {
+    proc.kill('SIGKILL');
+  }
+}
+
+main().catch(err => { console.error(err); process.exit(1); });

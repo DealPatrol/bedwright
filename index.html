@@ -3,13 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bedwright — Free Laser Engraver &amp; Ender 3 G-code Maker for Your Phone</title>
-<meta name="description" content="Free phone-friendly workshop tool. Make GRBL G-code for Acmer laser engravers from ready designs, your SVGs or photos, slice STL files for the Creality Ender 3 right in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<title>Bedwright — Free Laser &amp; 3D Printer G-code Maker for Your Phone</title>
+<meta name="description" content="Free phone-friendly workshop tool. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1a1612">
 <meta name="color-scheme" content="light">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="js/bw-profiles.js"></script>
+<script src="js/bw-export.js"></script>
+<script src="js/bw-testgrid.js"></script>
+<script src="js/bw-3mf.js"></script>
+<script src="js/bw-trace.js"></script>
+<script src="js/bw-app.js"></script>
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
@@ -20,15 +26,15 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bedwright">
 <meta property="og:url" content="https://bedwright.vercel.app/">
-<meta property="og:title" content="Bedwright — Free laser &amp; Ender 3 G-code maker for your phone">
-<meta property="og:description" content="Pick a design or import your own SVG, photo or STL. Get ready-to-run G-code for Acmer laser engravers and the Creality Ender 3. Free, no sign-up, runs on your phone.">
+<meta property="og:title" content="Bedwright — Free laser &amp; 3D printer G-code maker for your phone">
+<meta property="og:description" content="Pick a design or import your own SVG, photo, STL or 3MF. Get ready-to-run files for common lasers and 3D printers. Free, no sign-up, runs on your phone.">
 <meta property="og:image" content="https://bedwright.vercel.app/img/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Bedwright: laser and 3D print G-code from your phone">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Bedwright — Free laser &amp; Ender 3 G-code maker for your phone">
-<meta name="twitter:description" content="Ready designs, SVG and photo engraving for Acmer lasers, plus an in-browser STL slicer for the Ender 3. Free, no sign-up.">
+<meta name="twitter:title" content="Bedwright — Free laser &amp; 3D printer G-code maker for your phone">
+<meta name="twitter:description" content="Ready designs, SVG and photo engraving for common lasers, plus an in-browser STL/3MF slicer. Free, no sign-up.">
 <meta name="twitter:image" content="https://bedwright.vercel.app/img/og-image.png">
 <script type="application/ld+json">
 {
@@ -36,7 +42,7 @@
   "@type": "WebApplication",
   "name": "Bedwright",
   "url": "https://bedwright.vercel.app/",
-  "description": "Free phone-friendly workshop tool: GRBL G-code for Acmer laser engravers from ready designs, SVGs or photos, an in-browser STL slicer for the Creality Ender 3, and Autodesk Ember job cards.",
+  "description": "Free phone-friendly workshop tool: GRBL G-code, SVG and DXF for common lasers, an in-browser STL/3MF slicer for common 3D printers, and Autodesk Ember job cards.",
   "applicationCategory": "DesignApplication",
   "operatingSystem": "Any (web browser)",
   "browserRequirements": "Requires JavaScript. Works in Chrome and Safari on phones.",
@@ -44,9 +50,9 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "image": "https://bedwright.vercel.app/img/og-image.png",
   "featureList": [
-    "GRBL G-code for Acmer S1 laser engravers",
+    "GRBL G-code plus SVG/DXF export for common lasers",
     "SVG vector and photo raster engraving",
-    "In-browser STL slicer for Creality Ender 3 / Ender 3 Pro",
+    "In-browser STL and 3MF slicer for common FDM printers",
     "Name keychain G-code generator",
     "Autodesk Ember job cards",
     "Files stay on your device"
@@ -194,27 +200,72 @@
   #laserStopBar span { flex: 1; font-size: 13px; line-height: 1.35; }
   #laserStopBar button { width: auto; min-width: 110px; margin: 0; background: #c62828; color: #fff; }
   #enderReadyGrid .photo-card img, #enderReadyGrid .photo-card svg { width: 100%; height: 140px; display: block; background: #f3efe8; }
+  .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .trace-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .trace-preview canvas { width: 100%; background: #fff; border: 1px solid #e5e0d8; border-radius: 10px; }
+  details.custom-box { margin-top: 10px; }
+  details.custom-box summary { cursor: pointer; font-size: 14px; font-weight: 600; }
 </style>
 </head>
 <body>
 
 <header class="hero">
   <h1>Bedwright <span class="free-pill">Free</span></h1>
-  <p class="sub">Laser engraving and 3D print files, made on your phone. Pick a design or bring your own, and get G-code that is ready to run. For Acmer laser engravers, the Creality Ender 3 / Ender 3 Pro and the Autodesk Ember.</p>
+  <p class="sub">Laser engraving and 3D print files, made on your phone. Pick a design or bring your own, and get files that are ready to run. Works with common GRBL lasers, CO2 export workflows, FDM printers and the Autodesk Ember.</p>
   <ul class="hero-points">
-    <li><strong>Laser:</strong> 23 ready designs, plus your SVGs and photos, as GRBL G-code</li>
-    <li><strong>Ender 3:</strong> slice any STL in the browser, or make a name keychain</li>
+    <li><strong>Laser:</strong> 23 ready designs, plus your SVGs and photos, as GRBL G-code, SVG or DXF</li>
+    <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
     <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
   </ul>
 </header>
 
 <nav class="mode-tabs" aria-label="Sections">
-  <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser (Acmer)</button>
+  <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser</button>
   <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
   <button type="button" class="mode-tab" id="filesMode" onclick="setModeFiles()" aria-pressed="false">My files</button>
 </nav>
 
 <div id="laserSection">
+  <div class="card" id="laserProfileCard">
+    <label for="laserProfileSelect">My Laser</label>
+    <select id="laserProfileSelect"></select>
+    <ul class="spec-list" id="laserProfileSpecs"></ul>
+    <p class="note" id="laserProfileNote"></p>
+    <details class="custom-box">
+      <summary>Custom laser size, wattage and S-max</summary>
+      <div class="profile-grid" id="laserCustomFields">
+        <div><span class="small-label">Work X (mm)</span><input type="number" id="laserCustomX" min="20"></div>
+        <div><span class="small-label">Work Y (mm)</span><input type="number" id="laserCustomY" min="20"></div>
+        <div><span class="small-label">Wattage (W)</span><input type="number" id="laserCustomW" min="1" step="0.1"></div>
+        <div><span class="small-label">S-max</span><input type="number" id="laserCustomS" min="1"></div>
+      </div>
+      <span class="small-label">Laser mode</span>
+      <select id="laserCustomMode"><option value="M4">M4 dynamic power</option><option value="M3">M3 constant power</option></select>
+      <button type="button" class="btn-secondary" id="laserCustomSave">Save custom laser settings</button>
+    </details>
+  </div>
+  <div class="card">
+    <label>Material presets for this laser</label>
+    <div class="row">
+      <div><span class="small-label">Material</span><select id="matSelect"></select></div>
+      <div><span class="small-label">Operation</span><select id="matOp"><option value="engrave">Engrave</option><option value="cut">Cut</option></select></div>
+    </div>
+    <p class="note" id="matPresetOut">Starting points only. Test on scrap first.</p>
+    <button type="button" class="btn-secondary" onclick="bwApplyMaterialPreset()">Apply preset to the selected design</button>
+    <button type="button" class="btn-secondary" onclick="bwSaveMaterialPreset()">Save my verified preset</button>
+  </div>
+  <div class="card">
+    <label>Material test grid</label>
+    <p class="note">One tap builds a power-vs-speed grid sized to the selected laser. Rows are power, columns are speed. Always test on scrap.</p>
+    <button type="button" onclick="bwMakeTestGrid()">Make material test grid</button>
+    <canvas class="preview" id="testGridPreview" width="320" height="240"></canvas>
+    <p class="note" id="testGridStatus"></p>
+    <div class="btn-row" id="testGridActions" style="display:none;">
+      <button type="button" onclick="bwDownloadTestGrid('gcode')">Download .gcode</button>
+      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('svg')">SVG</button>
+      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('dxf')">DXF</button>
+    </div>
+  </div>
   <div class="card">
     <label>Pick a design. One tap makes its G-code.</label>
     <p class="note device-note" id="laserDeviceNote"></p>
@@ -241,11 +292,15 @@
         <button type="button" id="laserTapDownload" onclick="bwLaserTapDownload()">Download .gcode</button>
         <button type="button" class="btn-secondary" id="laserTapSave" onclick="bwLaserTapSave()">Save to My files</button>
       </div>
+      <div class="btn-row">
+        <button type="button" class="btn-secondary" onclick="bwExportLaser('svg')">Download SVG</button>
+        <button type="button" class="btn-secondary" onclick="bwExportLaser('dxf')">Download DXF</button>
+      </div>
     </div>
     <button class="btn-secondary" onclick="generateLaser()">Download G-code again</button>
-    <p class="note">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Work area ~130×130 mm for Acmer S1. Origin bottom-left. Transfer .gcode to LaserGRBL or LightBurn.</p>
+    <p class="note" id="laserWorkNote">Outputs real GRBL paths for geometric, floral, nature, monogram and more. Test on scrap. Origin bottom-left. Transfer .gcode, SVG or DXF to LaserGRBL, LightBurn or RDWorks.</p>
 
-    <p class="note"><strong>Acmer S1 defaults:</strong> small diode laser, GRBL controller, USB only (CH340 USB-serial chip). Designs are placed around X35 Y35 mm. Each design card shows its power (%) and speed (mm/min). Send the .gcode with LaserGRBL or LightBurn on a computer, or try the experimental sender below.</p>
+    <p class="note">Each design card shows its power (%) and speed (mm/min). S-max, M3/M4 and bed size come from My Laser. Send the .gcode with LaserGRBL or LightBurn on a computer, or try the experimental sender below. CO2 / Ruida machines should use SVG or DXF export.</p>
     <div class="laser-send" id="laserSend">
       <h3>Send to laser (USB) <span class="exp-badge">EXPERIMENTAL</span></h3>
       <p class="note">Streams this design's G-code to a GRBL laser over USB at 115200 baud. Needs a <strong>USB OTG data cable</strong> (a charge-only cable will not work) and Chrome. Not tested on real hardware. If it does not connect, download the .gcode and use a G-code sender app over USB OTG.</p>
@@ -269,7 +324,7 @@
 <div id="printSection" style="display:none;">
   <div class="printer-tabs" id="printerTabs">
     <button class="printer-tab active" id="printerEmber" onclick="setPrinter('ember')">Ember (resin)</button>
-    <button class="printer-tab" id="printerEnder" onclick="setPrinter('ender')">Ender 3 / Ender 3 Pro</button>
+    <button class="printer-tab" id="printerEnder" onclick="setPrinter('ender')">FDM printer</button>
   </div>
 
   <div id="emberMode">
@@ -289,28 +344,36 @@
 
   <div id="enderMode" style="display:none;">
     <div class="card">
-      <label>Printer profile</label>
-      <h3 style="margin:4px 0;">Ender 3 / Ender 3 Pro</h3>
-      <ul class="spec-list">
-        <li><span>Bed size</span><span>220 × 220 × 250 mm</span></li>
-        <li><span>Nozzle</span><span>0.4 mm</span></li>
-        <li><span>Extruder</span><span>Bowden</span></li>
-        <li><span>Filament</span><span>PLA, 1.75 mm</span></li>
-        <li><span>Bed surface</span><span>Glass</span></li>
-      </ul>
-      <p class="note"><strong>Glass bed adhesion:</strong> clean the glass (for example with isopropyl alcohol) so it is free of dust and fingerprints. If prints still lift, a thin layer of glue stick on the glass helps. Use a bed temperature around 60 °C for PLA.</p>
+      <label for="printerProfileSelect">My 3D Printer</label>
+      <select id="printerProfileSelect"></select>
+      <h3 id="printerProfileTitle" style="margin:8px 0 4px;">Printer</h3>
+      <ul class="spec-list" id="printerProfileSpecs"></ul>
+      <p class="note" id="printerProfileNote"></p>
+      <details class="custom-box">
+        <summary>Custom bed, nozzle and firmware</summary>
+        <div class="profile-grid" id="printerCustomFields">
+          <div><span class="small-label">Bed X (mm)</span><input type="number" id="printerCustomX" min="50"></div>
+          <div><span class="small-label">Bed Y (mm)</span><input type="number" id="printerCustomY" min="50"></div>
+          <div><span class="small-label">Bed Z (mm)</span><input type="number" id="printerCustomZ" min="50"></div>
+          <div><span class="small-label">Nozzle (mm)</span><input type="number" id="printerCustomNozzle" min="0.1" step="0.05"></div>
+        </div>
+        <span class="small-label">Firmware</span>
+        <select id="printerCustomFw"><option value="marlin">Marlin</option><option value="klipper">Klipper</option><option value="bambu">Bambu</option></select>
+        <button type="button" class="btn-secondary" id="printerCustomSave">Save custom printer settings</button>
+      </details>
+      <p class="note"><strong>Bed adhesion:</strong> clean the bed so it is free of dust and fingerprints. If prints still lift, a thin layer of glue stick helps. PLA usually likes a bed around 60 °C.</p>
     </div>
 
     <div class="card" id="enderStlCard">
-      <label>Slice an STL file for Ender 3</label>
-      <p class="note">Import any .stl file on your phone, preview and orient it on the 220×220 bed, slice it right inside Bedwright, and download ready-to-print .gcode for your microSD card. Runs locally on your phone — nothing is uploaded.</p>
-      <button onclick="openEnderStlPicker()">Import &amp; Slice STL (.stl)</button>
-      <input type="file" id="enderStlInput" accept=".stl,.STL,model/stl,model/x.stl-binary,model/x.stl-ascii,application/sla,application/vnd.ms-pki.stl,application/octet-stream" style="display:none" onchange="enderPickStl(event)">
+      <label>Slice an STL or 3MF file</label>
+      <p class="note">Import an .stl or .3mf file on your phone, preview and orient it on the selected printer bed, slice it right inside Bedwright, and download .gcode. Runs locally on your phone — nothing is uploaded.</p>
+      <button onclick="openEnderStlPicker()">Import &amp; Slice STL / 3MF</button>
+      <input type="file" id="enderStlInput" accept=".stl,.STL,.3mf,.3MF,model/stl,model/3mf,model/x.stl-binary,model/x.stl-ascii,application/sla,application/vnd.ms-pki.stl,application/octet-stream" style="display:none" onchange="enderPickStl(event)">
     </div>
 
     <div class="card" id="enderReadyCard">
       <label>Ready to print: tap a design to slice it</label>
-      <p class="note">Original Bedwright designs. One tap builds the model and slices it for the Ender 3 (Standard, 0.2 mm layers, 20% infill, PLA). They are flat and need no supports.</p>
+      <p class="note">Original Bedwright designs. One tap builds the model and slices it for My 3D Printer (Standard, 0.2 mm layers, 20% infill, PLA). They are flat and need no supports.</p>
       <div class="photo-grid" id="enderReadyGrid"></div>
       <div id="enderTapResult" style="display:none; margin-top:12px;">
         <h3 id="enderTapTitle" style="margin:6px 0 4px;"></h3>
@@ -321,7 +384,7 @@
           <button type="button" id="enderTapDownload" onclick="bwEnderTapDownload()">Download .gcode</button>
           <button type="button" class="btn-secondary" id="enderTapSave" onclick="bwEnderTapSave()">Save to My files</button>
         </div>
-        <button type="button" class="btn-secondary" id="enderTapStl" onclick="bwEnderTapDownloadStl()" style="margin-top:8px;">Download this model's STL</button>
+        <button type="button" class="btn-secondary" id="enderTapStl" onclick="bwEnderTapDownloadStl()" style="margin-top:8px;" disabled>STL available after slicing finishes</button>
         <p class="note">Need other settings (Fine/Draft, infill, scale)? Download the STL, then open it with Import &amp; Slice STL.</p>
       </div>
     </div>
@@ -339,14 +402,14 @@
       <ul class="spec-list" id="enderJobCard"></ul>
       <button onclick="downloadEnderCard()">Download job card (.txt)</button>
       <a class="btn-link secondary" id="enderStlLink" href="#" target="_blank" rel="noopener">Download STL (model files page)</a>
-      <button onclick="openEnderStlPicker()">Slice downloaded STL in Bedwright</button>
+      <button onclick="openEnderStlPicker()">Slice downloaded STL / 3MF in Bedwright</button>
       <p class="note" id="enderSourceNote"></p>
-      <p class="note"><strong>On your phone:</strong> 1) Tap "Download STL" to open the model's files page and save the .stl to your phone. 2) Tap "Slice downloaded STL in Bedwright" to preview, orient, and slice it for your Ender 3 right here. 3) Download the .gcode and copy it to your microSD card.</p>
+      <p class="note"><strong>On your phone:</strong> 1) Tap "Download STL" to open the model's files page and save the .stl or .3mf to your phone. 2) Tap "Slice downloaded STL / 3MF in Bedwright" to preview, orient, and slice it for My 3D Printer. 3) Download the .gcode and copy it to the printer.</p>
     </div>
 
     <div class="card" id="enderNameCard">
       <label>Make a name keychain G-code in the browser</label>
-      <p class="note">Builds a flat keychain: a rounded plate with a ring hole, with your name raised on top. It writes Ender 3 G-code directly, no slicer needed. Letters A–Z, 0–9, space and hyphen, up to 10 characters.</p>
+      <p class="note">Builds a flat keychain: a rounded plate with a ring hole, with your name raised on top. It writes printer G-code directly, no slicer needed. Letters A–Z, 0–9, space and hyphen, up to 10 characters. The generator currently uses a 220 mm bed layout, so keep the plate within that size.</p>
       <span class="small-label">Name</span>
       <input type="text" id="enderNameText" maxlength="10" value="MAKER" autocapitalize="characters">
       <div class="row" style="margin-top:8px;">
@@ -356,7 +419,7 @@
       <span class="small-label">Quality preset</span>
       <select id="enderQuality" onchange="updateNamePreview()"><option value="fine">Fine (0.12 mm layers)</option><option value="standard" selected>Standard (0.2 mm layers)</option><option value="draft">Draft (0.28 mm layers)</option></select>
       <canvas class="preview" id="enderPreview" width="320" height="150"></canvas>
-      <button onclick="makeEnderNameGcode()">Generate Ender G-code (.gcode)</button>
+      <button onclick="makeEnderNameGcode()">Generate printer G-code (.gcode)</button>
       <div class="note" id="enderGcodeInfo" style="display:none;"></div>
       <p class="note">Settings: nozzle 200 °C, bed 60 °C, 0.2 mm layers, 0.45 mm lines, solid fill, 50 mm/s printing, 20 mm/s first layer, Bowden retraction 5 mm at 45 mm/s. Check the first layer and watch the print.</p>
     </div>
@@ -366,11 +429,11 @@
       <ol>
         <li>Tap a Ready to print design (or slice your own STL). Tap Download .gcode.</li>
         <li>In the share sheet, choose <strong>Save to Files</strong>. If the file opens instead, tap Share, then Save to Files.</li>
-        <li>Put the Ender's microSD card in a card reader that fits your iPhone (Lightning or USB-C), and plug it in.</li>
-        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older Ender 3 screens may shorten long names.</li>
-        <li>Put the card in the Ender, then use the screen knob: Print from TF (or SD) and pick the file.</li>
+        <li>Put the printer's memory card in a card reader that fits your iPhone (Lightning or USB-C), and plug it in.</li>
+        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older printer screens may shorten long names.</li>
+        <li>Put the card in the printer and start the print from the printer's screen.</li>
       </ol>
-      <p>An iPhone cannot start the Ender from this page. The print is always started on the Ender's screen.</p>
+      <p>An iPhone cannot start the printer from this page. The print is always started on the printer.</p>
     </div>
 
     <div class="card help" id="androidHelp">
@@ -379,13 +442,13 @@
       <ol>
         <li>Slice the model right inside Bedwright (Import &amp; Slice STL or the name keychain generator above) and save the .gcode file.</li>
         <li>Plug a USB-C card reader into the phone and put the printer's microSD card in the reader.</li>
-        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older Ender 3 screens may shorten long names.</li>
-        <li>Put the card in the Ender, then use the screen knob: Print from TF (or SD) and pick the file.</li>
+        <li>In the Files app, copy the .gcode onto the card. Keep file names short, because older printer screens may shorten long names.</li>
+        <li>Put the card in the printer and start the print from the printer's screen.</li>
       </ol>
       <h3>Option 2: Octo4a over USB OTG</h3>
       <ol>
         <li>Install Octo4a, a free Android app that runs OctoPrint on the phone.</li>
-        <li>Connect the phone to the Ender's USB port with a USB OTG cable.</li>
+        <li>Connect the phone to the printer USB port with a USB OTG cable.</li>
         <li>Start the OctoPrint server in Octo4a, then open its address in Chrome on the phone to upload the .gcode and start the print.</li>
       </ol>
       <p>Keep the phone charged while it runs the server.</p>
@@ -411,12 +474,45 @@
     <p class="note">Import your own files. They are saved on this phone in the browser (IndexedDB), so they stay after you close the page. Nothing is uploaded.</p>
     <div class="btn-row">
       <button onclick="document.getElementById('mfLaserInput').click()">Import laser file</button>
-      <button class="btn-secondary" onclick="document.getElementById('mfEnderInput').click()">Import Ender file</button>
+      <button class="btn-secondary" onclick="document.getElementById('mfEnderInput').click()">Import printer file</button>
     </div>
     <input type="file" id="mfLaserInput" accept=".svg,.png,.jpg,.jpeg,.webp,.gcode,.nc,.gc,.txt,image/svg+xml,image/png,image/jpeg,image/webp,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'laser')">
-    <input type="file" id="mfEnderInput" accept=".gcode,.gco,.g,.stl,.STL,model/stl,application/sla,application/vnd.ms-pki.stl,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'ender')">
-    <p class="note">Laser: SVG (vector lines or fill), PNG/JPG (photo engrave), or .gcode/.nc. Ender: .gcode (for the microSD card) or .stl (preview &amp; slice for Ender 3 right here).</p>
+    <input type="file" id="mfEnderInput" accept=".gcode,.gco,.g,.stl,.STL,.3mf,.3MF,model/stl,model/3mf,application/sla,application/vnd.ms-pki.stl,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'ender')">
+    <p class="note">Laser: SVG (vector lines or fill), PNG/JPG/WEBP (photo engrave), or .gcode/.nc. Printer: .gcode, .stl or .3mf (preview and slice here).</p>
     <div class="status-pill" id="mfStatus"></div>
+  </div>
+
+  <div class="card" id="traceCard">
+    <label>Auto-trace and background cleanup</label>
+    <p class="note">Turn a photo, logo or sketch into laser-ready vectors on this device. No account and no paid API. Clean the background first if the photo is busy, then trace.</p>
+    <input type="file" id="traceFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwLoadTraceFile(event)">
+    <div class="row">
+      <div><span class="small-label">Background tolerance</span><input type="range" id="bgTolerance" min="8" max="120" value="42"></div>
+      <div><span class="small-label">Contrast</span><input type="range" id="bgContrast" min="0.6" max="2.2" step="0.05" value="1"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Cleanup threshold (optional)</span><input type="number" id="bgThreshold" min="0" max="255" placeholder="off"></div>
+      <div><span class="small-label">Trace threshold</span><input type="range" id="traceThreshold" min="20" max="240" value="128"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Smoothing</span><input type="range" id="traceSmooth" min="0" max="3" step="1" value="1"></div>
+      <div><span class="small-label">Trace width (mm)</span><input type="number" id="traceWidth" min="10" max="400" value="60"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Trace mode</span><select id="traceOutline"><option value="outline">Cut outline</option><option value="engrave">Engrave outline</option></select></div>
+      <div><label style="display:flex; align-items:center; gap:8px; margin-top:22px;"><input type="checkbox" id="traceInvert" style="width:auto;"> Invert</label></div>
+    </div>
+    <div class="trace-preview">
+      <canvas id="traceSource" width="240" height="180"></canvas>
+      <canvas id="traceClean" width="240" height="180"></canvas>
+    </div>
+    <canvas class="preview" id="tracePreview" width="320" height="240"></canvas>
+    <p class="note" id="traceStatus">Load a PNG, JPG or WEBP to preview cleanup and tracing.</p>
+    <div class="btn-row">
+      <button type="button" class="btn-secondary" onclick="bwDownloadCleanPng()">Download cleaned PNG</button>
+      <button type="button" onclick="bwDownloadTrace('svg')">Download traced SVG</button>
+    </div>
+    <button type="button" class="btn-secondary" onclick="bwDownloadTrace('gcode')">Make laser G-code from trace</button>
   </div>
 
   <div class="card" id="mfEditor" style="display:none;">
@@ -457,7 +553,7 @@
     </div>
         <div id="mfStlOpts" style="display:none;">
       <canvas class="stl-canvas" id="stl3dCanvas" width="340" height="230"></canvas>
-      <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:4px;">Drag to rotate preview · 220 × 220 mm Ender 3 bed</div>
+      <div id="stlBedCaption" style="font-size:11px; color:var(--muted); text-align:center; margin-top:4px;">Drag to rotate preview · printer bed</div>
       <div class="stl-dims" id="stlDims">Loading STL…</div>
       <div class="stl-warn-box" id="stlWarn" style="display:none;"></div>
 
@@ -526,7 +622,7 @@
         </div>
       </div>
 
-      <button type="button" id="btnStlSlice" onclick="stlRunSlice()">Slice for Ender 3</button>
+      <button type="button" id="btnStlSlice" onclick="stlRunSlice()">Slice for printer</button>
 
       <div class="stl-progress-wrap" id="stlProgressWrap" style="display:none;">
         <div class="stl-progress-track"><div class="stl-progress-fill" id="stlProgressBar"></div></div>
@@ -559,6 +655,10 @@
     <div class="btn-row">
       <button onclick="mfSaveCurrent()">Save to My files</button>
       <button class="btn-secondary" id="mfDownloadBtn" onclick="mfDownloadCurrent()">Download</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" type="button" onclick="bwExportMyFile('svg')">Export SVG</button>
+      <button class="btn-secondary" type="button" onclick="bwExportMyFile('dxf')">Export DXF</button>
     </div>
     <button class="btn-secondary" id="mfSendBtn" onclick="mfUseForLaser()">Use with Send to laser</button>
   </div>
@@ -803,8 +903,11 @@ function simpleLetterLegacy(letter, cx, cy, size = 12) {
 }
 
 function generatePaths(d, text) {
-  const cx = 35, cy = 35;
-  const sValue = Math.round((d.power / 100) * 1000);
+  const area = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: 130, y: 130 };
+  const cx = area.x / 2, cy = area.y / 2;
+  const sMax = (typeof bwLaserSMax === 'function') ? bwLaserSMax() : 1000;
+  const laserCmd = (typeof bwLaserMode === 'function') ? bwLaserMode() : 'M4';
+  const sValue = Math.round((d.power / 100) * sMax);
   const feed = d.speed;
   let paths = [];
   const type = d.type || 'circle';
@@ -994,13 +1097,13 @@ function generatePaths(d, text) {
     `G21`,
     `G90`,
     `G0 X0 Y0 F${feed}`,
-    `M4 S0`
+    laserCmd + ' S0'
   ];
   paths.forEach((p) => {
     if (p.startsWith('G0')) {
       gcodeLines.push('M5');
       gcodeLines.push(p);
-      gcodeLines.push(`M4 S${sValue}`);
+      gcodeLines.push(laserCmd + ' S' + sValue);
     } else {
       gcodeLines.push(p + ` F${feed}`);
     }
@@ -1070,7 +1173,7 @@ const enderModels = [
 let selectedEnder = null;
 
 const ENDER_PLA = [
-  ["Printer", "Ender 3 / Ender 3 Pro"],
+  ["Printer", (typeof bwPrinterProfile === 'function' ? bwPrinterProfile().name : 'FDM printer')],
   ["Filament", "PLA 1.75 mm"],
   ["Nozzle", "200 °C (0.4 mm nozzle)"],
   ["Bed", "60 °C (glass)"],
@@ -1113,12 +1216,12 @@ function renderEnderPhotos() {
 function downloadEnderCard() {
   if (!selectedEnder) return;
   const m = selectedEnder;
-  const lines = ['Bedwright Ender 3 / Ender 3 Pro Job Card', 'Model: ' + m.name];
+  const lines = ['Bedwright printer job card', 'Printer: ' + ((typeof bwPrinterProfile === 'function') ? bwPrinterProfile().name : 'FDM printer'), 'Model: ' + m.name];
   enderRows(m).forEach(r => lines.push(r[0] + ': ' + r[1]));
   lines.push('', 'Glass bed: clean the glass before printing. If prints lift, add a thin layer of glue stick.',
     '', 'Next steps:',
     '1. Download the STL from ' + m.files,
-    '2. Slice it right inside Bedwright (3D Print -> Ender 3 -> Import & Slice STL) and download .gcode',
+    '2. Slice it right inside Bedwright (3D Print -> FDM printer -> Import & Slice STL / 3MF) and download .gcode',
     '3. Copy the .gcode to the microSD card (USB-C card reader) or print through Octo4a over USB OTG',
     '', 'Safety: nozzle and bed get hot. Watch the first layer.');
   bwDownload(lines.join('\n') + '\n', 'ender3-' + m.name.toLowerCase().replace(/ /g, '-') + '.txt');
@@ -1403,7 +1506,7 @@ function updateNamePreview() {
 }
 
 // ---------- Experimental GRBL laser sender ----------
-const GRBL = { port: null, reader: null, writer: null, buf: '', waiters: [], connected: false, running: false, stopFlag: false, kind: '' };
+const GRBL = { port: null, reader: null, writer: null, buf: '', waiters: [], connected: false, running: false, stopFlag: false, kind: '', streamError: null };
 
 function laserLog(msg) {
   const el = document.getElementById('laserLog');
@@ -1568,20 +1671,37 @@ function laserBounds(lines) {
 }
 
 async function laserStream(lines, label) {
-  GRBL.running = true; GRBL.stopFlag = false; laserButtons();
+  GRBL.running = true; GRBL.stopFlag = false; GRBL.streamError = null; laserButtons();
   laserSetStatus(label + '...');
+  let sent = 0;
   try {
     for (const l of lines) {
       if (GRBL.stopFlag) { laserLog('Stopped.'); break; }
       laserLog('> ' + l);
       const resp = await grblSendLine(l);
-      if (resp.startsWith('error') || resp.startsWith('ALARM')) { laserLog('GRBL reported a problem. Stopping.'); break; }
+      sent++;
+      if (String(resp).startsWith('error') || String(resp).startsWith('ALARM')) {
+        GRBL.streamError = String(resp);
+        laserLog('GRBL reported a problem. Stopping.');
+        break;
+      }
     }
-    if (!GRBL.stopFlag) laserSetStatus(label + ' lines sent. Wait for the laser to finish moving.');
+    if (GRBL.stopFlag) laserSetStatus(label + ' stopped.');
+    else if (GRBL.streamError) laserSetStatus(label + ' failed: ' + GRBL.streamError);
+    else laserSetStatus(label + ' lines sent. Wait for the laser to finish moving.');
   } catch (e) {
-    laserLog(e.message);
+    GRBL.streamError = e && e.message ? e.message : String(e);
+    laserLog(GRBL.streamError);
+    laserSetStatus(label + ' failed: ' + GRBL.streamError);
   }
   GRBL.running = false; laserButtons();
+  return {
+    ok: !GRBL.stopFlag && !GRBL.streamError && sent === lines.length,
+    stopped: !!GRBL.stopFlag,
+    error: GRBL.streamError,
+    sent,
+    total: lines.length
+  };
 }
 
 async function laserFrame() {
@@ -1629,7 +1749,11 @@ updateNamePreview();
 
 // ---------- Laser quality preset ----------
 let laserQuality = 'quality'; // 'quality' | 'fast'
-const LASER_S1_AREA = 130; // mm, Acmer S1 work area used by this app
+function laserAreaMm() {
+  const a = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: 130, y: 130 };
+  return Math.min(a.x, a.y);
+}
+let LASER_S1_AREA = 130; // updated from the selected laser profile
 function laserTol() { return laserQuality === 'quality' ? 0.01 : 0.06; } // max chord error, mm
 function setLaserQuality(q) {
   laserQuality = q;
@@ -1920,13 +2044,16 @@ function gcodeToPaths(g) {
 
 function buildLaserGcode(paths, opt) {
   const o = Object.assign({ power: 50, speed: 4000, name: 'job', fill: [], fillSpacing: 0.1, fillAngle: 0, fillPower: null, fillSpeed: null, mode: 'engrave', passes: 1 }, opt || {});
-  const sVal = Math.max(0, Math.min(1000, Math.round(o.power / 100 * 1000)));
-  const lines = ['; Bedwright - ' + o.name, '; Preset: ' + laserQuality + ', mode: ' + o.mode, '; Power ' + o.power + '% (S' + sVal + ' of S1000), Speed ' + o.speed + ' mm/min', 'G21', 'G90', 'M5'];
+  const sMax = (typeof bwLaserSMax === 'function') ? bwLaserSMax() : 1000;
+  const laserCmd = (typeof bwLaserMode === 'function') ? bwLaserMode() : 'M4';
+  const profileName = (typeof bwLaserProfile === 'function') ? bwLaserProfile().name : 'laser';
+  const sVal = Math.max(0, Math.min(sMax, Math.round(o.power / 100 * sMax)));
+  const lines = ['; Bedwright - ' + o.name, '; Machine: ' + profileName, '; Preset: ' + laserQuality + ', mode: ' + o.mode, '; Power ' + o.power + '% (S' + sVal + ' of S' + sMax + '), Speed ' + o.speed + ' mm/min', 'G21', 'G90', 'M5'];
   const emit = (list, s, f) => {
     for (const p of list) {
       if (p.pts.length < 2) continue;
       lines.push('G0 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3));
-      lines.push('M4 S' + s);
+      lines.push(laserCmd + ' S' + s);
       for (let i = 1; i < p.pts.length; i++) lines.push('G1 X' + p.pts[i][0].toFixed(3) + ' Y' + p.pts[i][1].toFixed(3) + ' F' + f);
       if (p.closed) lines.push('G1 X' + p.pts[0][0].toFixed(3) + ' Y' + p.pts[0][1].toFixed(3) + ' F' + f);
       lines.push('M5');
@@ -2125,9 +2252,12 @@ function buildRasterGcode(img, opt) {
   const o = Object.assign({ widthMm: 60, dpi: 254, mode: 'grayscale', power: 60, speed: 3000, invert: false, name: 'image' }, opt || {});
   const r = rasterize(img, o.widthMm, o.dpi);
   const heightMm = r.h / r.pxPerMm;
-  if (o.widthMm > LASER_S1_AREA || heightMm > LASER_S1_AREA) throw new Error('Image is larger than the S1 work area (' + LASER_S1_AREA + ' x ' + LASER_S1_AREA + ' mm). Reduce the width.');
-  const offX = (LASER_S1_AREA - o.widthMm) / 2, offY = (LASER_S1_AREA - heightMm) / 2;
-  const sMax = Math.round(o.power / 100 * 1000);
+  const area = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: LASER_S1_AREA, y: LASER_S1_AREA };
+  if (o.widthMm > area.x || heightMm > area.y) throw new Error('Image is larger than the laser work area (' + area.x + ' x ' + area.y + ' mm). Reduce the width.');
+  const offX = (area.x - o.widthMm) / 2, offY = (area.y - heightMm) / 2;
+  const sMaxHw = (typeof bwLaserSMax === 'function') ? bwLaserSMax() : 1000;
+  const laserCmd = (typeof bwLaserMode === 'function') ? bwLaserMode() : 'M4';
+  const sMax = Math.round(o.power / 100 * sMaxHw);
   const lines = ['; Bedwright raster - ' + o.name, '; ' + o.mode + ', ' + o.dpi + ' DPI, ' + o.widthMm.toFixed(1) + ' x ' + heightMm.toFixed(1) + ' mm, power ' + o.power + '%, speed ' + o.speed + ' mm/min', 'G21', 'G90', 'M5'];
   const px = 1 / r.pxPerMm;
   const dither = o.mode === 'dither' ? floydSteinberg(r) : null;
@@ -2156,7 +2286,7 @@ function buildRasterGcode(img, opt) {
         const xStartIdx = ltr ? k : r.w - k, xEndIdx = ltr ? j + 1 : r.w - 1 - j;
         const xs = offX + xStartIdx * px, xe = offX + xEndIdx * px;
         lines.push('G0 X' + xs.toFixed(3) + ' Y' + y.toFixed(3));
-        lines.push('M4 S' + s);
+        lines.push(laserCmd + ' S' + s);
         lines.push('G1 X' + xe.toFixed(3) + ' Y' + y.toFixed(3) + ' F' + o.speed);
         lines.push('M5');
       }
@@ -2282,6 +2412,7 @@ function mfKindOf(file, machine) {
   } else {
     if (/\.(gcode|gco|g)$/.test(n)) return 'ender-gcode';
     if (n.endsWith('.stl')) return 'stl';
+    if (n.endsWith('.3mf')) return '3mf';
   }
   return null;
 }
@@ -2290,25 +2421,25 @@ async function mfPick(ev, machine) {
   ev.target.value = '';
   if (!file) return;
   const kind = mfKindOf(file, machine);
-  if (!kind) { mfMsg('Bedwright cannot use "' + file.name + '". ' + (machine === 'laser' ? 'Pick an SVG, PNG, JPG, WEBP or .gcode/.nc file.' : 'Pick an .stl or .gcode file. For .3mf or .obj models, download the STL version from the model page.')); bwToast('Unsupported file: ' + file.name, true); return; }
+  if (!kind) { mfMsg('Bedwright cannot use "' + file.name + '". ' + (machine === 'laser' ? 'Pick an SVG, PNG, JPG, WEBP or .gcode/.nc file.' : 'Pick an .stl, .3mf or .gcode file. OBJ is not supported yet.')); bwToast('Unsupported file: ' + file.name, true); return; }
   if (file.size > 25 * 1024 * 1024) { mfMsg('File is too large (over 25 MB).'); return; }
   try {
     const item = { id: null, name: file.name.replace(/\.[^.]+$/, ''), fileName: file.name, kind, machine, created: Date.now() };
     if (kind === 'raster') { item.blob = file; item.img = await loadImageFile(file); }
-    else if (kind === 'stl') { item.blob = file; }
+    else if (kind === 'stl' || kind === '3mf') { item.blob = file; }
     else item.text = await file.text();
     if (kind === 'laser-gcode' || kind === 'ender-gcode') {
       if (!/[GM]\d/i.test(item.text)) throw new Error('This file does not look like G-code.');
     }
     MF.current = item;
     document.getElementById('mfEditor').style.display = 'block';
-    document.getElementById('mfEditorTitle').textContent = 'New ' + ({ svg: 'SVG (laser)', raster: 'image (laser)', 'laser-gcode': 'G-code (laser)', 'ender-gcode': 'G-code (Ender)', stl: 'STL (Ender)' })[kind];
+    document.getElementById('mfEditorTitle').textContent = 'New ' + ({ svg: 'SVG (laser)', raster: 'image (laser)', 'laser-gcode': 'G-code (laser)', 'ender-gcode': 'G-code (printer)', stl: 'STL (printer)', '3mf': '3MF (printer)' })[kind];
     document.getElementById('mfName').value = item.name;
     document.getElementById('mfLaserVectorOpts').style.display = kind === 'svg' ? 'block' : 'none';
     document.getElementById('mfLaserRasterOpts').style.display = kind === 'raster' ? 'block' : 'none';
-    document.getElementById('mfStlOpts').style.display = kind === 'stl' ? 'block' : 'none';
-    document.getElementById('mfPreview').style.display = kind === 'stl' ? 'none' : 'block';
-    document.getElementById('mfDownloadBtn').textContent = kind === 'stl' ? 'Download raw .stl' : 'Download';
+    document.getElementById('mfStlOpts').style.display = (kind === 'stl' || kind === '3mf') ? 'block' : 'none';
+    document.getElementById('mfPreview').style.display = (kind === 'stl' || kind === '3mf') ? 'none' : 'block';
+    document.getElementById('mfDownloadBtn').textContent = kind === 'stl' ? 'Download raw .stl' : (kind === '3mf' ? 'Download raw .3mf' : 'Download');
     document.getElementById('mfSendBtn').style.display = machine === 'laser' ? 'block' : 'none';
     mfMsg('');
     mfRebuild();
@@ -2324,9 +2455,10 @@ function mfRebuild() {
     if (it.kind === 'svg') {
       const parsed = svgToPaths(it.text, laserTol());
       if (!parsed.paths.length) throw new Error('No vector shapes found in this SVG.' + (parsed.skippedText ? ' Text was found: convert text to paths in your SVG editor first.' : ''));
-      const width = Math.min(LASER_S1_AREA, Math.max(5, mfNum('mfVecWidth', 60)));
-      const fit = fitPaths(parsed.paths, width, LASER_S1_AREA / 2, LASER_S1_AREA / 2);
-      if (fit.height > LASER_S1_AREA) throw new Error('At this width the design is ' + fit.height.toFixed(1) + ' mm tall, more than the ' + LASER_S1_AREA + ' mm S1 area.');
+      const area = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: LASER_S1_AREA, y: LASER_S1_AREA };
+      const width = Math.min(area.x, Math.max(5, mfNum('mfVecWidth', 60)));
+      const fit = fitPaths(parsed.paths, width, area.x / 2, area.y / 2);
+      if (fit.height > area.y) throw new Error('At this width the design is ' + fit.height.toFixed(1) + ' mm tall, more than the ' + area.y + ' mm work area.');
       const mode = document.getElementById('mfVecMode').value;
       const fillables = fit.paths.filter(p => p.closed && p.fill !== false);
       const lines = mode === 'fill-only' ? fit.paths.filter(p => !(p.closed && p.fill !== false)) : fit.paths;
@@ -2337,7 +2469,8 @@ function mfRebuild() {
       drawGcodePreview(it.gcode, cv, 'laser');
       info.textContent = mfDescribe(it.gcode, 'laser') + '\nSize: ' + width.toFixed(1) + ' x ' + fit.height.toFixed(1) + ' mm';
     } else if (it.kind === 'raster') {
-      const opt = { widthMm: Math.min(LASER_S1_AREA, Math.max(5, mfNum('mfRasWidth', 60))), dpi: parseInt(document.getElementById('mfRasDpi').value, 10), mode: document.getElementById('mfRasMode').value, invert: document.getElementById('mfRasInvert').value === '1', power: mfNum('mfRasPower', 60), speed: mfNum('mfRasSpeed', 3000), name: it.name };
+      const areaR = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: LASER_S1_AREA, y: LASER_S1_AREA };
+      const opt = { widthMm: Math.min(areaR.x, Math.max(5, mfNum('mfRasWidth', 60))), dpi: parseInt(document.getElementById('mfRasDpi').value, 10), mode: document.getElementById('mfRasMode').value, invert: document.getElementById('mfRasInvert').value === '1', power: mfNum('mfRasPower', 60), speed: mfNum('mfRasSpeed', 3000), name: it.name };
       const r = buildRasterGcode(it.img, opt);
       it.gcode = r.gcode; it.settings = opt;
       rasterPreviewCanvas(it.img, opt, cv);
@@ -2346,7 +2479,7 @@ function mfRebuild() {
       it.gcode = it.text;
       drawGcodePreview(it.gcode, cv, it.kind === 'ender-gcode' ? 'ender' : 'laser');
       info.textContent = mfDescribe(it.gcode, it.kind === 'ender-gcode' ? 'ender' : 'laser');
-    } else if (it.kind === 'stl') {
+    } else if (it.kind === 'stl' || it.kind === '3mf') {
       info.textContent = '';
       if (typeof stlLoadItem === 'function') stlLoadItem(it);
     }
@@ -2359,28 +2492,33 @@ function mfDescribe(g, machine) {
   const r = inspectGcode(g);
   const out = [r.lines + ' G-code lines' + (r.bad.length ? ', ' + r.bad.length + ' unrecognized' : ', all recognized')];
   if (r.minX < 1e8) out.push('X ' + r.minX.toFixed(1) + ' to ' + r.maxX.toFixed(1) + ', Y ' + r.minY.toFixed(1) + ' to ' + r.maxY.toFixed(1) + ' mm');
-  const lim = machine === 'ender' ? 220 : LASER_S1_AREA;
-  if (r.minX < -0.01 || r.minY < -0.01 || r.maxX > lim + 0.01 || r.maxY > lim + 0.01) out.push('Warning: toolpath goes outside 0-' + lim + ' mm.');
-  else out.push('Inside the ' + lim + ' x ' + lim + ' mm area.');
-  if (machine === 'laser' && r.sMax > 1000) out.push('Warning: S values above 1000.');
+  const area = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: LASER_S1_AREA, y: LASER_S1_AREA };
+  const printer = (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { bedX: 220, bedY: 220 };
+  const limX = machine === 'ender' || machine === 'print' ? printer.bedX : area.x;
+  const limY = machine === 'ender' || machine === 'print' ? printer.bedY : area.y;
+  if (r.minX < -0.01 || r.minY < -0.01 || r.maxX > limX + 0.01 || r.maxY > limY + 0.01) out.push('Warning: toolpath goes outside the ' + limX + ' x ' + limY + ' mm area.');
+  else out.push('Inside the ' + limX + ' x ' + limY + ' mm area.');
+  const sMaxHw = (typeof bwLaserSMax === 'function') ? bwLaserSMax() : 1000;
+  if (machine === 'laser' && r.sMax > sMaxHw) out.push('Warning: S values above ' + sMaxHw + '.');
   if (r.bad.length) out.push('First unrecognized: ' + r.bad[0]);
   return out.join('\n');
 }
 function mfDownloadName(it) {
   const base = (it.name || 'file').replace(/[^\w\- ]+/g, '').trim().replace(/ /g, '-') || 'file';
   if (it.kind === 'stl') return base + '.stl';
+  if (it.kind === '3mf') return base + '.3mf';
   return base + (it.machine === 'ender' ? '.gcode' : '.gcode');
 }
 function mfDownloadCurrent() {
   const it = MF.current; if (!it) return;
   it.name = document.getElementById('mfName').value.trim() || it.name;
-  if (it.kind === 'stl') { bwDownload(it.blob, mfDownloadName(it)); return; }
+  if (it.kind === 'stl' || it.kind === '3mf') { bwDownload(it.blob, mfDownloadName(it)); return; }
   if (!it.gcode) { mfMsg('Nothing to download yet.'); return; }
   bwDownload(it.gcode, mfDownloadName(it));
 }
 async function mfSaveCurrent() {
   const it = MF.current; if (!it) return;
-  if (it.kind !== 'stl' && !it.gcode) { mfMsg('Nothing to save yet.'); return; }
+  if (it.kind !== 'stl' && it.kind !== '3mf' && !it.gcode) { mfMsg('Nothing to save yet.'); return; }
   it.name = document.getElementById('mfName').value.trim() || it.name;
   if (!it.id) it.id = mfId();
   const rec = { id: it.id, name: it.name, fileName: it.fileName, kind: it.kind, machine: it.machine, created: it.created, settings: it.settings || null, gcode: it.gcode || null, text: it.text || null, blob: it.blob || null };
@@ -2401,9 +2539,9 @@ async function mfOpenItem(id) {
   document.getElementById('mfName').value = it.name;
   document.getElementById('mfLaserVectorOpts').style.display = it.kind === 'svg' ? 'block' : 'none';
   document.getElementById('mfLaserRasterOpts').style.display = it.kind === 'raster' ? 'block' : 'none';
-  document.getElementById('mfStlOpts').style.display = it.kind === 'stl' ? 'block' : 'none';
-  document.getElementById('mfPreview').style.display = it.kind === 'stl' ? 'none' : 'block';
-  document.getElementById('mfDownloadBtn').textContent = it.kind === 'stl' ? 'Download raw .stl' : 'Download';
+  document.getElementById('mfStlOpts').style.display = (it.kind === 'stl' || it.kind === '3mf') ? 'block' : 'none';
+  document.getElementById('mfPreview').style.display = (it.kind === 'stl' || it.kind === '3mf') ? 'none' : 'block';
+  document.getElementById('mfDownloadBtn').textContent = it.kind === 'stl' ? 'Download raw .stl' : (it.kind === '3mf' ? 'Download raw .3mf' : 'Download');
   document.getElementById('mfSendBtn').style.display = it.machine === 'laser' ? 'block' : 'none';
   if (it.settings) {
     const s = it.settings;
@@ -2455,14 +2593,14 @@ async function renderMyFiles() {
   MF.items.sort((a, b) => b.created - a.created);
   if (!MF.items.length) { list.innerHTML = '<p class="note">No saved files yet.</p>'; return; }
   list.innerHTML = '';
-  const labels = { svg: 'SVG', raster: 'Image', 'laser-gcode': 'Laser G-code', 'ender-gcode': 'Ender G-code', stl: 'STL' };
+  const labels = { svg: 'SVG', raster: 'Image', 'laser-gcode': 'Laser G-code', 'ender-gcode': 'Printer G-code', stl: 'STL', '3mf': '3MF' };
   MF.items.forEach(it => {
     const row = document.createElement('div');
     row.className = 'mf-row';
     const title = document.createElement('div');
     title.className = 'mf-title';
     title.textContent = it.name + ' ';
-    const tag = document.createElement('span'); tag.className = 'mf-tag'; tag.textContent = (it.machine === 'ender' ? 'Ender · ' : 'Laser · ') + labels[it.kind];
+    const tag = document.createElement('span'); tag.className = 'mf-tag'; tag.textContent = ((it.machine === 'ender' || it.machine === 'print') ? 'Printer · ' : 'Laser · ') + labels[it.kind];
     title.appendChild(tag);
     row.appendChild(title);
     const btns = document.createElement('div'); btns.className = 'mf-btns';
@@ -2527,22 +2665,22 @@ renderPrintPhotos();
 <section class="card help" id="faq" aria-labelledby="faqTitle">
   <h2 id="faqTitle" style="font-size:17px; margin:0 0 6px;">Questions</h2>
   <details><summary><strong>Which machines does Bedwright work with?</strong></summary>
-    <p>Laser files are GRBL G-code sized for the Acmer S1 (about 130 × 130 mm) and work with other small GRBL diode lasers through LaserGRBL or LightBurn. 3D print G-code is made for the Creality Ender 3 and Ender 3 Pro (220 × 220 mm bed, 0.4 mm nozzle, PLA). The Autodesk Ember gets a job card only; it still needs Print Studio to slice.</p></details>
-  <details><summary><strong>Can I slice an STL on my phone?</strong></summary>
-    <p>Yes. Open 3D Print, pick Ender 3, and tap Import &amp; Slice STL. Bedwright previews the model on the bed, lets you rotate and scale it, slices it on the phone and gives you a .gcode file for the microSD card. It does not add supports, so pick models that print without them or lay them flat.</p></details>
+    <p>Pick My Laser and My 3D Printer. Laser files are GRBL G-code sized to the selected diode laser, plus SVG and DXF for LightBurn or RDWorks. CO2 / Ruida machines are export-only. 3D print G-code uses the selected printer bed, firmware start/end script and nozzle defaults. The Autodesk Ember gets a job card only; it still needs Print Studio to slice.</p></details>
+  <details><summary><strong>Can I slice an STL or 3MF on my phone?</strong></summary>
+    <p>Yes. Open 3D Print, pick FDM printer, choose My 3D Printer, and tap Import &amp; Slice STL / 3MF. Bedwright previews the model on the bed, lets you rotate and scale it, slices it on the phone and gives you a .gcode file. It does not add supports, so pick models that print without them or lay them flat.</p></details>
   <details><summary><strong>Can I engrave my own logo or photo?</strong></summary>
-    <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Set the width, power and speed, then download the G-code or save it on the phone.</p></details>
+    <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Auto-trace and background cleanup can turn a photo or logo into vectors first. Set the width, power and speed, then download the G-code, SVG or DXF.</p></details>
   <details><summary><strong>Is it free? Are my files uploaded?</strong></summary>
     <p>It is free and needs no account. Everything runs in your browser and files are saved only on your device. After your first visit it also opens without a signal.</p></details>
   <details><summary><strong>Does it work on iPhone?</strong></summary>
-    <p>Yes, for making files: browse designs, preview, make laser G-code with one tap, slice STLs, and save files to the Files app. An iPhone cannot send jobs to the Acmer over USB, because iPhone browsers cannot use USB devices. A stock Ender 3 prints from its microSD card, so copy the .gcode with a card reader and start the print on the Ender's screen.</p></details>
+    <p>Yes, for making files: browse designs, preview, make laser G-code with one tap, slice STL or 3MF, and save files to the Files app. An iPhone cannot send jobs to a USB laser, because iPhone browsers cannot use USB devices. Many printers still print from a memory card, so copy the .gcode with a card reader and start the print on the printer.</p></details>
   <details><summary><strong>How do I add it to my home screen?</strong></summary>
     <p>iPhone (Safari): tap Share, then Add to Home Screen. Android (Chrome): tap the ⋮ menu, then Add to Home screen or Install app.</p></details>
 </section>
 
 <footer class="site-footer">
   Bedwright is free and runs in your browser. Your files stay on this device.<br>
-  Not affiliated with Acmer, Creality or Autodesk. Always test on scrap and follow your machine's safety rules.
+  Not affiliated with laser or printer makers. Always test on scrap and follow your machine's safety rules.
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script src="one-tap.js"></script>

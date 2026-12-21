@@ -1,0 +1,8 @@
+{
+  "name": "bedwright",
+  "private": true,
+  "description": "Static offline PWA for laser and 3D printer G-code",
+  "scripts": {
+    "test": "node tests/run.js"
+  }
+}

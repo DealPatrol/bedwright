@@ -1,23 +1,43 @@
-/* Bedwright in-browser Ender 3 / Ender 3 Pro STL Slicer Web Worker
+/* Bedwright in-browser STL / 3MF slicer Web Worker
  * Uses ClipperLib 6.4.2 (vendor/clipper.js, Boost Software License 1.0)
- * Produces safe Marlin G-code for Creality Ender 3 / 3 Pro (220x220x250, 0.4 mm nozzle, 1.75 mm PLA, no G29/M420).
+ * Bed size, firmware start/end G-code, nozzle and filament come from the selected printer profile.
  */
 'use strict';
 
 importScripts('vendor/clipper.js');
+importScripts('js/bw-3mf.js');
 
-const BED_X = 220;
-const BED_Y = 220;
-const BED_Z = 250;
-const NOZZLE_D = 0.4;
-const LINE_W = 0.4;
-const FILAMENT_D = 1.75;
-const FILAMENT_AREA = Math.PI * (FILAMENT_D / 2) * (FILAMENT_D / 2);
+let BED_X = 220;
+let BED_Y = 220;
+let BED_Z = 250;
+let NOZZLE_D = 0.4;
+let LINE_W = 0.4;
+let FILAMENT_D = 1.75;
+let FILAMENT_AREA = Math.PI * (FILAMENT_D / 2) * (FILAMENT_D / 2);
 const PLA_DENSITY = 1.24; // g/cm^3
 const SCALE = 1000; // Clipper integer scale (0.001 mm resolution)
-const RETRACT_DIST = 5.0;
-const RETRACT_FEED = 2700; // 45 mm/s
+let RETRACT_DIST = 5.0;
+let RETRACT_FEED = 2700; // 45 mm/s
 const TRAVEL_FEED = 7200; // 120 mm/s
+let PRINTER_NAME = 'Creality Ender 3';
+let START_GCODE = null;
+let END_GCODE = null;
+
+function applyPrinterOpt(opt) {
+  opt = opt || {};
+  BED_X = Math.max(50, +opt.bedX || 220);
+  BED_Y = Math.max(50, +opt.bedY || 220);
+  BED_Z = Math.max(50, +opt.bedZ || 250);
+  NOZZLE_D = Math.max(0.1, +opt.nozzle || 0.4);
+  LINE_W = NOZZLE_D;
+  FILAMENT_D = Math.max(1, +opt.filament || 1.75);
+  FILAMENT_AREA = Math.PI * (FILAMENT_D / 2) * (FILAMENT_D / 2);
+  RETRACT_DIST = Math.max(0, opt.retract == null ? 5 : +opt.retract);
+  RETRACT_FEED = Math.max(600, Math.round((+opt.retractSpeed || 45) * 60));
+  PRINTER_NAME = opt.printerName || 'printer';
+  START_GCODE = Array.isArray(opt.startGcode) ? opt.startGcode : null;
+  END_GCODE = Array.isArray(opt.endGcode) ? opt.endGcode : null;
+}
 
 const PRESETS = {
   fine:     { layerH: 0.12, firstH: 0.20, topBottom: 6, printFeed: 2400, outerFeed: 1800, firstFeed: 1200, label: 'Fine' },
@@ -73,6 +93,17 @@ function parseStlBuffer(buf) {
   const verts = new Float32Array(triCount * 9);
   for (let i = 0; i < triCount * 9; i++) verts[i] = nums[i];
   return { verts, format: 'ascii', triCount };
+}
+
+async function parseMeshBuffer(buf) {
+  if (self.BW3MF && BW3MF.is3mfBuffer(buf)) {
+    try {
+      return await BW3MF.parse3mf(buf);
+    } catch (e) {
+      throw new Error(e && e.message ? e.message : 'This 3MF file could not be read.');
+    }
+  }
+  return parseStlBuffer(buf);
 }
 
 // ---------------- Transform, Auto-Center & Overhang Analysis ----------------
@@ -453,13 +484,14 @@ function sliceModel(rawVerts, opt) {
   const bedTemp = Math.max(0, Math.min(90, Math.round(opt.bedTemp == null ? 60 : opt.bedTemp)));
   const modelName = (opt.name || 'model').replace(/[^\w\- ]+/g, '');
 
-  self.postMessage({ type: 'progress', pct: 3, stage: 'Positioning model on 220×220 bed…' });
+  applyPrinterOpt(opt);
+  self.postMessage({ type: 'progress', pct: 3, stage: 'Positioning model on ' + BED_X + '×' + BED_Y + ' bed…' });
   const mesh = transformMesh(rawVerts, opt);
   if (mesh.sizeZ < 0.05) throw new Error('Model height is less than 0.05 mm.');
   if (mesh.outOfBounds) {
     throw new Error(
       'Model (' + mesh.sizeX.toFixed(1) + ' × ' + mesh.sizeY.toFixed(1) + ' × ' + mesh.sizeZ.toFixed(1) +
-      ' mm) exceeds the 220 × 220 × 250 mm Ender 3 build volume. Scale it down or use mm↔in before slicing.'
+      ' mm) exceeds the ' + BED_X + ' × ' + BED_Y + ' × ' + BED_Z + ' mm build volume. Scale it down or use mm↔in before slicing.'
     );
   }
 
@@ -513,13 +545,13 @@ function sliceModel(rawVerts, opt) {
 
   // Pass 2: Generate walls, skins, infill, adhesion, and emit G-code
   const gcode = [
-    '; Bedwright STL Slicer — Creality Ender 3 / Ender 3 Pro',
+    '; Bedwright slicer — ' + PRINTER_NAME,
     '; Model: ' + modelName,
     '; Size: ' + mesh.sizeX.toFixed(1) + ' x ' + mesh.sizeY.toFixed(1) + ' x ' + mesh.sizeZ.toFixed(1) + ' mm | Layers: ' + totalLayers,
     '; Preset: ' + preset.label + ' (' + preset.layerH.toFixed(2) + ' mm, first layer ' + preset.firstH.toFixed(2) + ' mm)',
     '; Walls: ' + walls + ' | Infill: ' + infillPct + '% | Adhesion: ' + adhesion,
-    '; Nozzle: ' + nozzleTemp + ' C | Bed: ' + bedTemp + ' C | Filament: 1.75 mm PLA | Retraction: 5 mm @ 45 mm/s',
-    '; No auto bed leveling assumed: no G29 or M420, safe on stock Ender 3 / 3 Pro.',
+    '; Nozzle: ' + nozzleTemp + ' C | Bed: ' + bedTemp + ' C | Filament: ' + FILAMENT_D + ' mm PLA | Retraction: ' + RETRACT_DIST + ' mm'
+  ].concat(START_GCODE || [
     'G21 ; millimeters',
     'G90 ; absolute positioning',
     'M82 ; absolute extrusion',
@@ -532,12 +564,12 @@ function sliceModel(rawVerts, opt) {
     'G92 E0 ; reset extruder',
     'G1 Z2.0 F3000 ; lift Z',
     'G1 X0.1 Y20.0 Z0.3 F5000 ; move to purge line start',
-    'G1 X0.1 Y200.0 Z0.3 F1500 E15 ; first purge line',
-    'G1 X0.4 Y200.0 Z0.3 F5000 ; step over',
+    'G1 X0.1 Y' + Math.max(40, BED_Y - 20).toFixed(1) + ' Z0.3 F1500 E15 ; first purge line',
+    'G1 X0.4 Y' + Math.max(40, BED_Y - 20).toFixed(1) + ' Z0.3 F5000 ; step over',
     'G1 X0.4 Y20.0 Z0.3 F1500 E30 ; second purge line',
     'G92 E0 ; reset extruder for print',
     'G1 Z2.0 F3000 ; lift Z'
-  ];
+  ]);
 
   let curX = 0.4, curY = 20.0, curZ = 2.0, curE = 0.0;
   let retracted = false;
@@ -712,19 +744,18 @@ function sliceModel(rawVerts, opt) {
     }
   }
 
-  // End G-code (safe stock Ender 3)
-  gcode.push(
+  (END_GCODE || [
     '; End G-code',
     'G91 ; relative positioning',
     'G1 E-' + RETRACT_DIST + ' F' + RETRACT_FEED + ' ; retract',
     'G1 Z10 F600 ; lift nozzle',
     'G90 ; absolute positioning',
-    'G1 X0 Y215 F3000 ; present print forward',
+    'G1 X0 Y' + Math.max(10, BED_Y - 5).toFixed(1) + ' F3000 ; present print forward',
     'M106 S0 ; fan off',
     'M104 S0 ; hotend off',
     'M140 S0 ; bed off',
     'M84 ; disable steppers'
-  );
+  ]).forEach(l => gcode.push(l));
 
   const gcodeText = gcode.join('\n') + '\n';
   const filamentMm = curE + 30; // include purge lines
@@ -757,11 +788,12 @@ function sliceModel(rawVerts, opt) {
 let cachedRawVerts = null;
 let cachedFormat = null;
 
-self.onmessage = function(ev) {
+self.onmessage = async function(ev) {
   const msg = ev.data || {};
   try {
     if (msg.cmd === 'parse') {
-      const parsed = parseStlBuffer(msg.buffer);
+      applyPrinterOpt(msg.opt || {});
+      const parsed = await parseMeshBuffer(msg.buffer);
       cachedRawVerts = parsed.verts;
       cachedFormat = parsed.format;
       const mesh = transformMesh(cachedRawVerts, msg.opt || {});
@@ -777,7 +809,8 @@ self.onmessage = function(ev) {
         verts: mesh.verts // cloned for 3D preview
       });
     } else if (msg.cmd === 'transform') {
-      if (!cachedRawVerts) throw new Error('No STL loaded.');
+      if (!cachedRawVerts) throw new Error('No model loaded.');
+      applyPrinterOpt(msg.opt || {});
       const mesh = transformMesh(cachedRawVerts, msg.opt || {});
       self.postMessage({
         type: 'transformed',
@@ -790,7 +823,8 @@ self.onmessage = function(ev) {
         verts: mesh.verts
       });
     } else if (msg.cmd === 'slice') {
-      if (!cachedRawVerts) throw new Error('No STL loaded.');
+      if (!cachedRawVerts) throw new Error('No model loaded.');
+      applyPrinterOpt(msg.opt || {});
       const res = sliceModel(cachedRawVerts, msg.opt || {});
       self.postMessage({ type: 'sliced', gcode: res.gcode, stats: res.stats, previewLayers: res.previewLayers });
     }
