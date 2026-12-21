@@ -246,6 +246,9 @@ async function main() {
     const ys = paths[0].pts.map(p => p[1]);
     assert.ok(Math.min.apply(null, ys) < -1, 'minor CCW radius arc should bulge below the chord');
     assert.ok(paths[0].pts.some(p => Math.abs(p[0] - 5) < 0.4 && p[1] < -1));
+    const rounded = exp.gcodeToExportPaths(['G21', 'G90', 'M5', 'G0 X0 Y0', 'M4 S400', 'G3 X10.002 Y0 R5', 'M5'].join('\n'));
+    assert.ok(rounded.length >= 1 && rounded[0].pts.length > 3, 'rounded semicircle should stay an arc');
+    assert.ok(Math.min.apply(null, rounded[0].pts.map(p => p[1])) < -4);
   });
 
   await test('material presets stay unused until applied', () => {

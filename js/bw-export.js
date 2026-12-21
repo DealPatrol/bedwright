@@ -119,8 +119,11 @@
   function arcCenterFromRadius(x, y, nx, ny, radius, cw) {
     const dx = nx - x, dy = ny - y;
     const dist = Math.hypot(dx, dy);
-    const r = Math.abs(radius);
-    if (!(r > 0) || dist < 1e-9 || dist > r * 2 + 1e-6) return null;
+    let r = Math.abs(radius);
+    // Rounded coordinates can make a near-semicircle chord slightly longer than the diameter.
+    const slack = Math.max(0.05, r * 0.002);
+    if (!(r > 0) || dist < 1e-9 || dist > r * 2 + slack) return null;
+    if (dist > r * 2) r = dist / 2;
     const h = Math.sqrt(Math.max(0, r * r - (dist * dist) / 4));
     const mx = (x + nx) / 2, my = (y + ny) / 2;
     const px = -dy / dist, py = dx / dist;
