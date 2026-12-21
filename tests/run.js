@@ -117,6 +117,8 @@ async function main() {
     const svg = exp.pathsToSvg(paths, { name: 'box', margin: 0, widthMm: 20, heightMm: 10 });
     assert.ok(svg.includes('width="20.000mm"'));
     assert.ok(svg.includes('data-layer="cut"'));
+    const filled = exp.pathsToSvg([{ pts: [[0, 0], [4, 0], [4, 4], [0, 4]], closed: true, layer: 'engrave-fill' }], { name: 'fill', margin: 0, widthMm: 4, heightMm: 4 });
+    assert.ok(filled.includes('fill="#0000ff"'));
     // Laser Y-up becomes SVG Y-down, so the top of the 10 mm box is at SVG y=0 after flip.
     assert.ok(/L20.000 0.000|M0.000 0.000/.test(svg) || svg.includes('0.000'));
     assert.ok(svg.includes('#ff0000'));
@@ -335,6 +337,12 @@ async function main() {
     assertLaser(r, 'keychain');
     const tag = generators.build('keychain', { text: 'ACE', shape: 'tag' }, genCtx);
     assertStl(tag, 'keychain-tag');
+    const tight = generators.build('keychain', { text: 'A', shape: 'pill', width: 28, height: 14, holeD: 12 }, genCtx);
+    assertStl(tight, 'keychain-tight');
+    const holePath = tight.paths.find(p => p.layer === 'cut' && p.pts.length > 8 && p.pts.length < 40);
+    const outline = tight.paths.find(p => p.layer === 'cut' && p !== holePath);
+    assert.ok(holePath && outline);
+    holePath.pts.forEach(pt => assert.ok(meshLib.pointInPoly(pt, outline.pts), 'keyring hole left the outline'));
   });
 
   await test('QR plaque generator exports raised STL and engrave files', () => {
@@ -344,6 +352,19 @@ async function main() {
     assert.ok(r.qr && qr.finderOk(r.qr));
     const wifi = generators.build('qr', { qrMode: 'wifi', ssid: 'Shop', password: 'abc123' }, genCtx);
     assert.ok(wifi.payload.includes('WIFI:T:WPA;S:Shop;P:abc123;;'));
+    assert.ok(r.svg.includes('fill="#0000ff"'), 'QR modules should export as filled engrave paths');
+    const holeCuts = r.paths.filter(p => p.layer === 'cut' && p.pts.length === 20);
+    assert.strictEqual(holeCuts.length, 4);
+    const fillPts = [];
+    r.paths.filter(p => p.layer === 'engrave-fill').forEach(p => p.pts.forEach(q => fillPts.push(q)));
+    const qrBox = meshLib.boundsPts(fillPts);
+    const plate = r.paths.find(p => p.layer === 'cut' && p.pts.length !== 20);
+    holeCuts.forEach(h => {
+      const hb = meshLib.boundsPts(h.pts);
+      const overlap = hb.maxX > qrBox.minX - 0.4 && hb.minX < qrBox.maxX + 0.4 && hb.maxY > qrBox.minY - 0.4 && hb.minY < qrBox.maxY + 0.4;
+      assert.ok(!overlap, 'mounting hole overlaps the QR area');
+      h.pts.forEach(pt => assert.ok(meshLib.pointInPoly(pt, plate.pts), 'mounting hole left the plaque'));
+    });
   });
 
   await test('cable tag generator lays out a batch on the bed', () => {
@@ -363,6 +384,7 @@ async function main() {
     assertLaser(r, 'box');
     assert.ok(r.paths.length >= 5);
     assert.ok(r.materialT === 3);
+    assert.ok(r.lid && r.lid.lipW < r.lid.openingW && r.lid.lipD < r.lid.openingD);
   });
 
   await test('cookie cutter generator builds a blade mesh and stencil', () => {
@@ -386,6 +408,18 @@ async function main() {
     const framed = generators.build('litho', { image: sample, lithoStyle: 'framed', invert: true }, genCtx);
     assertStl(framed, 'litho-framed');
     assert.ok(!flat.svg);
+    const band = { w: 24, h: 24, gray: new Float32Array(24 * 24) };
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) band.gray[y * 24 + x] = y < 8 ? 20 : 230;
+    const oriented = generators.build('litho', { image: band, lithoW: 48, lithoStyle: 'flat', minT: 0.8, maxT: 3.2, detail: 24 }, genCtx);
+    let topZ = 0, botZ = 0, topN = 0, botN = 0;
+    oriented.mesh.tris.forEach(t => t.forEach(p => {
+      if (p[2] < 0.2) return;
+      if (p[1] > oriented.bounds.maxY - 8) { topZ += p[2]; topN++; }
+      if (p[1] < oriented.bounds.minY + 8) { botZ += p[2]; botN++; }
+    }));
+    assert.ok(topN && botN && (topZ / topN) > (botZ / botN) + 0.4, 'lithophane photo is upside down');
+    const curvedShift = generators.build('litho', { image: sample, lithoStyle: 'curved', lithoW: 70, minT: 0.8, maxT: 3.2, detail: 48 }, genCtx);
+    assert.ok(curvedShift.bounds.minZ >= -0.01);
   });
 
   await test('generator bed-size bounds checks flag oversized work', () => {

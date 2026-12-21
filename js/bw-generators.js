@@ -85,12 +85,15 @@
     const shape = p.shape || 'pill';
     const w = clamp(num(p.width, 60), 28, 160);
     const h = clamp(num(p.height, 22), 14, 80);
-    const holeD = clamp(num(p.holeD, 5), 2.5, 12);
+    const holeMargin = 1.8;
+    const holeD = clamp(num(p.holeD, 5), 2.5, Math.min(12, h - holeMargin * 2, w * 0.4));
     const baseH = clamp(num(p.baseH, 2.4), 1.2, 6);
     const textH = clamp(num(p.textH, 0.8), 0.4, 2.4);
     const outer = keychainShape(shape, w, h);
-    const holeCx = shape === 'tag' ? Math.min(h * 0.42, 9) : Math.min(h * 0.38, 8);
-    const hole = MeshLib.circle(holeCx, h / 2, holeD / 2, 28);
+    const holeR = holeD / 2;
+    let holeCx = shape === 'tag' ? Math.min(h * 0.42, 9) : Math.min(h * 0.38, 8);
+    holeCx = Math.max(holeCx, holeR + holeMargin);
+    const hole = MeshLib.circle(holeCx, h / 2, holeR, 28);
     const mesh = new MeshLib.Mesh();
     MeshLib.extrude(mesh, outer, [hole], 0, baseH);
     const frameX = holeCx + holeD / 2 + 2.2;
@@ -120,24 +123,29 @@
     const qr = QR.encode(payload);
     const moduleMm = clamp(num(p.moduleMm, 1.6), 0.8, 4);
     const quiet = 2;
-    const plate = (qr.size + quiet * 2) * moduleMm;
+    let plate = (qr.size + quiet * 2) * moduleMm;
     const baseH = clamp(num(p.baseH, 2), 1.2, 5);
     const raiseH = clamp(num(p.raiseH, 0.8), 0.4, 2);
     const holesOn = !!p.mountHoles;
     const standOn = !!p.deskStand;
     const holeD = clamp(num(p.holeD, 3.2), 2, 6);
+    const holeR = holeD / 2;
+    const cornerR = 2.2;
+    const holeInset = Math.max(holeR + 1.8, cornerR + holeR + 0.8);
+    const holePad = holesOn ? holeInset + holeR + 1.4 : 0;
+    const qrPlate = plate;
+    plate = qrPlate + holePad * 2;
     const mesh = new MeshLib.Mesh();
-    const outer = MeshLib.roundedRect(0, 0, plate, plate, 2.2, 5);
+    const outer = MeshLib.roundedRect(0, 0, plate, plate, cornerR, 5);
     const holes = [];
     if (holesOn) {
-      const m = 4.2;
-      holes.push(MeshLib.circle(m, m, holeD / 2, 20));
-      holes.push(MeshLib.circle(plate - m, m, holeD / 2, 20));
-      holes.push(MeshLib.circle(m, plate - m, holeD / 2, 20));
-      holes.push(MeshLib.circle(plate - m, plate - m, holeD / 2, 20));
+      holes.push(MeshLib.circle(holeInset, holeInset, holeR, 20));
+      holes.push(MeshLib.circle(plate - holeInset, holeInset, holeR, 20));
+      holes.push(MeshLib.circle(holeInset, plate - holeInset, holeR, 20));
+      holes.push(MeshLib.circle(plate - holeInset, plate - holeInset, holeR, 20));
     }
     MeshLib.extrude(mesh, outer, holes, 0, baseH);
-    const ox = quiet * moduleMm, oy = quiet * moduleMm;
+    const ox = holePad + quiet * moduleMm, oy = holePad + quiet * moduleMm;
     for (let y = 0; y < qr.size; y++) {
       let x = 0;
       while (x < qr.size) {
@@ -287,8 +295,12 @@
     }
     if (lidOn) {
       const lx = W + 8;
-      MeshLib.box(mesh, lx, 0, 0, W + 1.2, D + 1.2, wall);
-      MeshLib.box(mesh, lx + wall, wall, wall, W + 1.2 - 2 * wall, D + 1.2 - 2 * wall, 3);
+      const lidW = W + 1.2, lidD = D + 1.2;
+      const clearance = 0.4;
+      const lipW = Math.max(4, W - 2 * wall - clearance);
+      const lipD = Math.max(4, D - 2 * wall - clearance);
+      MeshLib.box(mesh, lx, 0, 0, lidW, lidD, wall);
+      MeshLib.box(mesh, lx + (lidW - lipW) / 2, (lidD - lipD) / 2, wall, lipW, lipD, 3);
     }
     const gap = 4;
     const panels = [];
@@ -298,6 +310,10 @@
     add(fingerPanel(W, H, matT, { bottom: 0, right: 0, top: 0, left: 0 }), matT, D + H + gap * 2 + matT * 3);
     add(fingerPanel(D, H, matT, { bottom: 1, right: 1, top: 1, left: 1 }), W + gap + matT * 2, matT);
     add(fingerPanel(D, H, matT, { bottom: 1, right: 1, top: 1, left: 1 }), W + gap + matT * 2, H + gap + matT * 2);
+    const lidInfo = lidOn ? {
+      openingW: W - 2 * wall, openingD: D - 2 * wall,
+      lipW: Math.max(4, W - 2 * wall - 0.4), lipD: Math.max(4, D - 2 * wall - 0.4)
+    } : null;
     if (lidOn) add(fingerPanel(W + 1.2, D + 1.2, matT, { bottom: 0, right: 0, top: 0, left: 0 }), W + D + gap * 2 + matT * 4, matT);
     const sheetW = Math.max.apply(null, panels.map(pts => MeshLib.boundsPts(pts).maxX)) + matT;
     const sheetH = Math.max.apply(null, panels.map(pts => MeshLib.boundsPts(pts).maxY)) + matT;
@@ -305,7 +321,7 @@
     const pack = exportPack(paths, 'box-panels', sheetW, sheetH);
     return finish(mesh, 'organizer-box', {
       paths, svg: pack.svg, dxf: pack.dxf, laser: true, print: true,
-      sheetW, sheetH, materialT: matT
+      sheetW, sheetH, materialT: matT, lid: lidInfo
     });
   }
 
@@ -478,16 +494,17 @@
     const frame = style === 'framed' ? 4 : 0;
     const radius = style === 'curved' ? Math.max(28, width / 1.6) : 0;
     function pos(ix, iy, zOff) {
-      const x = ix * dx, y = iy * dy;
+      const x = ix * dx, y = (ny - 1 - iy) * dy;
       const t = (ix === 0 || iy === 0 || ix === nx - 1 || iy === ny - 1) && frame ? maxT + 0.6 : thickAt(ix, iy);
       if (style === 'curved') {
         const ang = (x - width / 2) / radius;
-        return [radius * Math.sin(ang), y, radius - radius * Math.cos(ang) + t + (zOff || 0)];
+        const r = radius + t;
+        return [r * Math.sin(ang), y, radius - r * Math.cos(ang) + (zOff || 0)];
       }
       return [x + frame, y + frame, t + (zOff || 0)];
     }
     function back(ix, iy) {
-      const x = ix * dx, y = iy * dy;
+      const x = ix * dx, y = (ny - 1 - iy) * dy;
       if (style === 'curved') {
         const ang = (x - width / 2) / radius;
         return [radius * Math.sin(ang), y, radius - radius * Math.cos(ang)];
@@ -515,6 +532,8 @@
       MeshLib.box(mesh, 0, frame, 0, frame, height, maxT + 0.8);
       MeshLib.box(mesh, fw - frame, frame, 0, frame, height, maxT + 0.8);
     }
+    const lithoBounds = MeshLib.meshBounds(mesh);
+    if (lithoBounds.minZ < 0) mesh.translate(0, 0, -lithoBounds.minZ);
     return finish(mesh, 'lithophane', { laser: false, print: true, image: img, lithoStyle: style });
   }
 

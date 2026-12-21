@@ -54,7 +54,8 @@
       const d = pathD(pts, !!p.closed);
       if (!d) return;
       if (!groups[layer]) groups[layer] = [];
-      groups[layer].push('<path d="' + d + '" fill="none" stroke="' + colorOf(layer) + '" stroke-width="0.1"/>');
+      const filled = layer === 'engrave-fill';
+      groups[layer].push('<path d="' + d + '" fill="' + (filled ? colorOf(layer) : 'none') + '" stroke="' + colorOf(layer) + '" stroke-width="0.1"/>');
     });
     const body = Object.keys(groups).filter(k => groups[k].length).map(k =>
       '  <g id="' + k + '" inkscape:label="' + k + '" data-layer="' + k + '">\n    ' + groups[k].join('\n    ') + '\n  </g>'

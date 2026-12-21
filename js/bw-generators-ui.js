@@ -351,9 +351,14 @@ async function bwGenSendLaser() {
   document.getElementById('mfSendBtn').style.display = 'block';
   const expRow = document.getElementById('mfLaserExportRow');
   if (expRow) expRow.style.display = 'flex';
-  const width = Math.min(bwGenLaserBed().x, Math.max(20, r.sheetW || r.widthMm || 60));
+  let minX = Infinity, maxX = -Infinity;
+  (r.paths || []).forEach(p => (p.pts || []).forEach(q => { if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0]; }));
+  const nativeW = (isFinite(minX) && isFinite(maxX)) ? Math.max(5, maxX - minX) : (r.widthMm || 60);
+  const width = Math.min(bwGenLaserBed().x, nativeW);
   const wEl = document.getElementById('mfVecWidth');
-  if (wEl) wEl.value = String(Math.round(width));
+  if (wEl) wEl.value = String(+width.toFixed(2));
+  const modeEl = document.getElementById('mfVecMode');
+  if (modeEl) modeEl.value = (r.paths || []).some(p => p.layer === 'engrave-fill') ? 'fill' : 'line';
   if (typeof mfRebuild === 'function') mfRebuild();
   document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (typeof bwToast === 'function') bwToast('Loaded the generator SVG into the laser workspace.');
