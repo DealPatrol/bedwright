@@ -72,7 +72,8 @@
     p.wattage = Math.max(0.1, num(p.wattage, 10));
     p.baud = Math.max(9600, Math.round(num(p.baud, 115200)));
     p.laserMode = (p.laserMode === 'M3') ? 'M3' : 'M4';
-    p.wattageTier = (custom && custom.wattageTier) || wattageTier(p.wattage);
+    if (custom && custom.wattage != null && Number(custom.wattage) !== Number(base.wattage)) p.wattageTier = wattageTier(p.wattage);
+    else p.wattageTier = (custom && custom.wattageTier) || base.wattageTier || wattageTier(p.wattage);
     p.exportOnly = !!p.exportOnly || p.controller === 'ruida';
     p.usb = p.exportOnly ? false : p.usb !== false;
     p.name = p.name || ((p.brand || '') + ' ' + (p.model || '')).trim() || 'Laser';

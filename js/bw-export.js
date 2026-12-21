@@ -36,7 +36,7 @@
   }
 
   function pathsToSvg(paths, opt) {
-    const o = Object.assign({ name: 'Bedwright design', widthMm: null, heightMm: null, margin: 1, flipY: false }, opt || {});
+    const o = Object.assign({ name: 'Bedwright design', widthMm: null, heightMm: null, margin: 1, flipY: true }, opt || {});
     const b = boundsOf(paths);
     const margin = o.margin;
     const w = (o.widthMm != null ? o.widthMm : b.w + margin * 2) || 10;
@@ -116,34 +116,58 @@
     return out;
   }
 
+  function arcPoints(x, y, nx, ny, i, j, cw) {
+    const ox = x + i, oy = y + j;
+    const r = Math.hypot(x - ox, y - oy) || 0.001;
+    let a0 = Math.atan2(y - oy, x - ox), a1 = Math.atan2(ny - oy, nx - ox);
+    let sweep = cw ? a0 - a1 : a1 - a0;
+    if (sweep <= 1e-9) sweep += 2 * Math.PI;
+    const n = Math.max(8, Math.ceil(sweep / (Math.PI / 18)));
+    const pts = [];
+    for (let k = 1; k <= n; k++) {
+      const a = cw ? a0 - sweep * k / n : a0 + sweep * k / n;
+      pts.push([ox + r * Math.cos(a), oy + r * Math.sin(a)]);
+    }
+    return pts;
+  }
+
   function gcodeToExportPaths(gcode) {
     const paths = [];
     let cur = null, x = 0, y = 0, cutting = false;
+    const startCut = () => {
+      cur = { pts: [[x, y]], closed: false, layer: 'engrave' };
+      paths.push(cur);
+    };
     String(gcode || '').split(/\r?\n/).forEach(raw => {
       const l = raw.replace(/;.*$/, '').trim();
       if (!l) return;
-      const c = (/^(G0|G1|G00|G01|M3|M4|M5)(?!\d)/i.exec(l) || [])[1];
+      const c = (/^(G0|G1|G2|G3|G00|G01|G02|G03|M3|M4|M5)(?!\d)/i.exec(l) || [])[1];
       if (!c) return;
       const C = c.toUpperCase().replace(/^G0(\d)$/, 'G$1');
-      if (C === 'M5') { cutting = false; return; }
+      const sMatch = /S(-?[\d.]+)/i.exec(l);
+      if (C === 'M5') { cutting = false; cur = null; return; }
       if (C === 'M3' || C === 'M4') {
-        const s = /S(-?[\d.]+)/i.exec(l);
-        cutting = !s || parseFloat(s[1]) > 0;
+        cutting = !sMatch || parseFloat(sMatch[1]) > 0;
+        if (!cutting) cur = null;
         return;
       }
+      if (sMatch) cutting = parseFloat(sMatch[1]) > 0;
       const mx = /X(-?[\d.]+)/i.exec(l), my = /Y(-?[\d.]+)/i.exec(l);
       const nx = mx ? parseFloat(mx[1]) : x, ny = my ? parseFloat(my[1]) : y;
-      if (C === 'G0') {
-        cur = { pts: [[nx, ny]], closed: false, layer: 'engrave' };
-        paths.push(cur);
-      } else if (C === 'G1') {
-        if (!cur) { cur = { pts: [[x, y]], closed: false, layer: 'engrave' }; paths.push(cur); }
-        cur.pts.push([nx, ny]);
-        if (!cutting) cur.travel = true;
+      if (C === 'G0' || !cutting) {
+        cur = null;
+        x = nx; y = ny;
+        return;
+      }
+      if (!cur) startCut();
+      if (C === 'G1') cur.pts.push([nx, ny]);
+      else if (C === 'G2' || C === 'G3') {
+        const mi = /I(-?[\d.]+)/i.exec(l), mj = /J(-?[\d.]+)/i.exec(l);
+        arcPoints(x, y, nx, ny, mi ? parseFloat(mi[1]) : 0, mj ? parseFloat(mj[1]) : 0, C === 'G2').forEach(p => cur.pts.push(p));
       }
       x = nx; y = ny;
     });
-    return paths.filter(p => p.pts.length > 1 && !p.travel);
+    return paths.filter(p => p.pts.length > 1);
   }
 
   const api = { boundsOf, pathsToSvg, pathsToDxf, gcodeToExportPaths, pathD };

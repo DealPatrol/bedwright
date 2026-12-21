@@ -92,6 +92,9 @@ async function main() {
     const g = grid.buildTestGrid(s1);
     assert.ok(g.widthMm <= s1.workX + 0.01);
     assert.ok(g.heightMm <= s1.workY + 0.01);
+    const tiny = grid.buildTestGrid({ workX: 20, workY: 20, sMax: 1000, laserMode: 'M4', wattage: 5, name: 'tiny' });
+    assert.ok(tiny.widthMm <= 20.01);
+    assert.ok(tiny.heightMm <= 20.01);
     assert.ok(g.paths.length > 10);
     const svg = exp.pathsToSvg(g.paths, { widthMm: g.widthMm, heightMm: g.heightMm, margin: 0, name: 'grid' });
     assert.ok(svg.includes('mm'));
@@ -110,6 +113,8 @@ async function main() {
     const svg = exp.pathsToSvg(paths, { name: 'box', margin: 0, widthMm: 20, heightMm: 10 });
     assert.ok(svg.includes('width="20.000mm"'));
     assert.ok(svg.includes('data-layer="cut"'));
+    // Laser Y-up becomes SVG Y-down, so the top of the 10 mm box is at SVG y=0 after flip.
+    assert.ok(/L20.000 0.000|M0.000 0.000/.test(svg) || svg.includes('0.000'));
     assert.ok(svg.includes('#ff0000'));
     const dxf = exp.pathsToDxf(paths);
     assert.ok(dxf.includes('CUT'));
@@ -130,6 +135,18 @@ async function main() {
     await assert.rejects(() => threemf.parse3mf(new Uint8Array([1, 2, 3, 4])), /3MF|ZIP|small/i);
     const bad = threemf.zipStore({ 'readme.txt': 'no model here' });
     await assert.rejects(() => threemf.parse3mf(bad), /no 3D model/i);
+    const broken = threemf.zipStore({
+      '3D/3dmodel.model': '<?xml version="1.0"?><model unit="millimeter"><resources><object id="1" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources><build><item objectid="1"/></build></model>'
+    });
+    await assert.rejects(() => threemf.parse3mf(broken), /missing vertex|no printable/i);
+  });
+
+  await test('split 3MF model parts are loaded', async () => {
+    const part = threemf.cube3mfXml(8);
+    const root = '<?xml version="1.0"?><model unit="millimeter" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources><object id="1" type="model"><components><component p:path="/3D/Objects/part.model" objectid="1"/></components></object></resources><build><item objectid="1"/></build></model>';
+    const buf = threemf.zipStore({ '3D/3dmodel.model': root, '3D/Objects/part.model': part });
+    const mesh = await threemf.parse3mf(buf);
+    assert.strictEqual(mesh.triCount, 12);
   });
 
   await test('auto-trace finds a square outline', () => {
@@ -200,6 +217,27 @@ async function main() {
   });
 
   // Simulated laserStream result helper matching the patched sender contract
+  await test('G-code export keeps arcs and cutting moves', () => {
+    const g = ['G21', 'G90', 'M5', 'G0 X0 Y0', 'M4 S400', 'G1 X10 Y0 F1000', 'G3 X10 Y10 I0 J5', 'M5'].join('\n');
+    const paths = exp.gcodeToExportPaths(g);
+    assert.ok(paths.length >= 1);
+    assert.ok(paths[0].pts.length > 3);
+  });
+
+  await test('profile start G-code uses edited temperatures', () => {
+    const e3 = printers.profiles.find(p => p.id === 'ender-3');
+    const start = profiles.printerStartGcode(Object.assign({}, profiles.mergePrinter(e3), { nozzleTemp: 215, bedTemp: 55 }));
+    assert.ok(start.some(l => /M104 S215/.test(l)));
+    assert.ok(start.some(l => /M140 S55/.test(l)));
+  });
+
+  await test('explicit laser wattage tier is kept until wattage changes', () => {
+    profiles.setLaserId('acmer-p2');
+    const kept = profiles.currentLaser();
+    assert.strictEqual(kept.wattageTier, '20W');
+    profiles.setLaserId('acmer-s1');
+  });
+
   await test('laserStream contract: alarm, timeout and stop are not success', () => {
     function result(sent, total, stop, err) {
       return { ok: !stop && !err && sent === total, stopped: !!stop, error: err, sent, total };

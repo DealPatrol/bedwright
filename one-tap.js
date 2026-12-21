@@ -87,7 +87,8 @@ function bwLaserPrepare(reason) {
   const box = document.getElementById('laserTapResult');
   if (box) box.style.display = 'block';
   const lines = g.split('\n').filter(l => l.trim()).length;
-  const made = 'G-code for "' + OT_LASER.name + '" is ready (' + lines + ' lines, ' + d.power + '% power, ' + d.speed + ' mm/min, ' + (laserQuality === 'fast' ? 'Fast' : 'Quality') + (laserFillOn ? ', filled' : '') + '). ';
+  const job = (typeof bwLaserJobSettings === 'function') ? bwLaserJobSettings(d) : { power: d.power, speed: d.speed, passes: 1 };
+  const made = 'G-code for "' + OT_LASER.name + '" is ready (' + lines + ' lines, ' + job.power + '% power, ' + job.speed + ' mm/min, ' + job.passes + ' pass' + (job.passes === 1 ? '' : 'es') + ', ' + (laserQuality === 'fast' ? 'Fast' : 'Quality') + (laserFillOn ? ', filled' : '') + '). ';
   // Keep the active send message on screen if a job is already streaming.
   if (OT_LASER.sending || (typeof GRBL !== 'undefined' && GRBL.running)) return g;
   if (BW_IOS) {
@@ -160,6 +161,9 @@ document.getElementById('laserFillToggle') && document.getElementById('laserFill
 document.querySelectorAll('.lq-btn').forEach(b => b.addEventListener('click', () => setTimeout(bwLaserSettingsChanged, 0)));
 
 async function bwLaserTapDownload() {
+  if (typeof selectedLaser !== 'undefined' && selectedLaser && typeof generatePaths === 'function') {
+    try { OT_LASER.gcode = generatePaths(selectedLaser, (document.getElementById('laserText').value || '').trim()); } catch (_) {}
+  }
   if (!OT_LASER.gcode) { bwToast('Tap a design first.', true); return; }
   const how = await bwSaveFile(OT_LASER.gcode, OT_LASER.fileName);
   if (how === 'cancelled') return;
@@ -167,6 +171,9 @@ async function bwLaserTapDownload() {
 }
 
 async function bwLaserTapSave() {
+  if (typeof selectedLaser !== 'undefined' && selectedLaser && typeof generatePaths === 'function') {
+    try { OT_LASER.gcode = generatePaths(selectedLaser, (document.getElementById('laserText').value || '').trim()); } catch (_) {}
+  }
   if (!OT_LASER.gcode) { bwToast('Tap a design first.', true); return; }
   try {
     await mfPut({ id: mfId(), name: OT_LASER.name, fileName: OT_LASER.fileName, kind: 'laser-gcode', machine: 'laser', created: Date.now(), gcode: OT_LASER.gcode, text: OT_LASER.gcode, blob: null });

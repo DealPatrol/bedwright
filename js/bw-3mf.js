@@ -118,7 +118,7 @@
     ];
   }
 
-  function meshFromXml(xml) {
+  function parseModelObjects(xml) {
     if (!xml || !/<model[\s>]/i.test(xml)) throw new Error('This 3MF has no 3D model XML.');
     const modelTag = /<model\b[^>]*>/i.exec(xml);
     const scale = unitScale(modelTag ? attr(modelTag[0], 'unit') : 'millimeter');
@@ -133,7 +133,7 @@
       const cRe = /<component\b([^>]*)\/?>/gi;
       let cm;
       while ((cm = cRe.exec(body))) {
-        comps.push({ objectid: attr(cm[1], 'objectid'), transform: parseTransform(attr(cm[1], 'transform')) });
+        comps.push({ objectid: attr(cm[1], 'objectid'), path: attr(cm[1], 'path') || attr(cm[1], 'p:path'), transform: parseTransform(attr(cm[1], 'transform')) });
       }
       const verts = [];
       const tris = [];
@@ -151,32 +151,44 @@
       }
       objects[id] = { verts, tris, comps };
     }
-    if (!Object.keys(objects).length) throw new Error('This 3MF contains no mesh objects.');
     const items = [];
     const iRe = /<item\b([^>]*)\/?>/gi;
     let im;
-    while ((im = iRe.exec(xml))) items.push({ objectid: attr(im[1], 'objectid'), transform: parseTransform(attr(im[1], 'transform')) });
-    if (!items.length) Object.keys(objects).forEach(id => items.push({ objectid: id, transform: parseTransform(null) }));
+    while ((im = iRe.exec(xml))) items.push({ objectid: attr(im[1], 'objectid'), path: attr(im[1], 'path') || attr(im[1], 'p:path'), transform: parseTransform(attr(im[1], 'transform')) });
+    return { objects, items, scale };
+  }
 
+  function meshFromXml(xml, extraModels) {
+    const models = extraModels || {};
+    const root = parseModelObjects(xml);
+    if (!Object.keys(root.objects).length && !Object.keys(models).length) throw new Error('This 3MF contains no mesh objects.');
+    const items = root.items.length ? root.items : Object.keys(root.objects).map(id => ({ objectid: id, transform: parseTransform(null) }));
     const nums = [];
-    function emitObject(id, t, depth) {
+    function tableFor(path) {
+      if (!path) return root;
+      const key = String(path).replace(/^\//, '');
+      const xmlPart = models[key] || models['3D/' + key] || models[key.replace(/^3D\//, '')];
+      if (!xmlPart) throw new Error('This 3MF refers to a missing model part (' + path + ').');
+      return parseModelObjects(xmlPart);
+    }
+    function emitObject(table, id, t, depth) {
       if (depth > 12) throw new Error('This 3MF has component nesting that is too deep.');
-      const obj = objects[id];
+      const obj = table.objects[id];
       if (!obj) throw new Error('This 3MF refers to a missing object (' + id + ').');
-      obj.comps.forEach(c => emitObject(c.objectid, mul43(t, c.transform), depth + 1));
+      obj.comps.forEach(c => emitObject(tableFor(c.path), c.objectid, mul43(t, c.transform), depth + 1));
       obj.tris.forEach(tri => {
         const a = obj.verts[tri[0]], b = obj.verts[tri[1]], c = obj.verts[tri[2]];
-        if (!a || !b || !c) return;
-        if (![a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]].every(isFinite)) return;
-        const A = applyT(t, a[0] * scale, a[1] * scale, a[2] * scale);
-        const B = applyT(t, b[0] * scale, b[1] * scale, b[2] * scale);
-        const C = applyT(t, c[0] * scale, c[1] * scale, c[2] * scale);
+        if (!a || !b || !c) throw new Error('This 3MF has a triangle that points at a missing vertex.');
+        if (![a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]].every(isFinite)) throw new Error('This 3MF has a triangle with invalid coordinates.');
+        const A = applyT(t, a[0] * table.scale, a[1] * table.scale, a[2] * table.scale);
+        const B = applyT(t, b[0] * table.scale, b[1] * table.scale, b[2] * table.scale);
+        const C = applyT(t, c[0] * table.scale, c[1] * table.scale, c[2] * table.scale);
         nums.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
       });
     }
-    items.forEach(it => emitObject(it.objectid, it.transform, 0));
+    items.forEach(it => emitObject(tableFor(it.path), it.objectid, it.transform, 0));
     if (nums.length < 9) throw new Error('This 3MF has no printable triangles.');
-    return { verts: new Float32Array(nums), format: '3mf', triCount: nums.length / 9, unitScale: scale };
+    return { verts: new Float32Array(nums), format: '3mf', triCount: nums.length / 9, unitScale: root.scale };
   }
 
   function findModelFile(files) {
@@ -190,7 +202,9 @@
     const files = await unzip(buf);
     const name = findModelFile(files);
     const xml = decodeXml(files[name]);
-    return meshFromXml(xml);
+    const models = {};
+    Object.keys(files).forEach(n => { if (/\.model$/i.test(n)) models[n.replace(/^\//, '')] = decodeXml(files[n]); });
+    return meshFromXml(xml, models);
   }
 
   function is3mfBuffer(buf) {

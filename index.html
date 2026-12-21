@@ -521,7 +521,7 @@
     <input type="text" id="mfName" maxlength="60">
     <div id="mfLaserVectorOpts" style="display:none;">
       <div class="row">
-        <div><span class="small-label">Width (mm)</span><input type="number" id="mfVecWidth" min="5" max="130" value="60" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Width (mm)</span><input type="number" id="mfVecWidth" min="5" max="600" value="60" oninput="mfRebuild()"></div>
         <div><span class="small-label">Mode</span>
           <select id="mfVecMode" onchange="mfRebuild()"><option value="line">Lines (outline / cut)</option><option value="fill">Fill (hatch) + outline</option><option value="fill-only">Fill (hatch) only</option></select></div>
       </div>
@@ -537,7 +537,7 @@
     </div>
     <div id="mfLaserRasterOpts" style="display:none;">
       <div class="row">
-        <div><span class="small-label">Width (mm)</span><input type="number" id="mfRasWidth" min="5" max="130" value="60" oninput="mfRebuild()"></div>
+        <div><span class="small-label">Width (mm)</span><input type="number" id="mfRasWidth" min="5" max="600" value="60" oninput="mfRebuild()"></div>
         <div><span class="small-label">Resolution (DPI)</span>
           <select id="mfRasDpi" onchange="mfRebuild()"><option value="127">127</option><option value="254" selected>254</option><option value="318">318</option></select></div>
       </div>
@@ -656,7 +656,7 @@
       <button onclick="mfSaveCurrent()">Save to My files</button>
       <button class="btn-secondary" id="mfDownloadBtn" onclick="mfDownloadCurrent()">Download</button>
     </div>
-    <div class="btn-row">
+    <div class="btn-row" id="mfLaserExportRow">
       <button class="btn-secondary" type="button" onclick="bwExportMyFile('svg')">Export SVG</button>
       <button class="btn-secondary" type="button" onclick="bwExportMyFile('dxf')">Export DXF</button>
     </div>
@@ -796,10 +796,11 @@ function renderLaserPhotos() {
       document.getElementById('laserSelectedImg').src = d.img;
       document.getElementById('laserSelectedName').textContent = d.name;
       document.getElementById('laserSelectedDesc').textContent = d.desc;
+      const job = (typeof bwLaserJobSettings === 'function') ? bwLaserJobSettings(d) : { power: d.power, speed: d.speed, passes: 1 };
       document.getElementById('laserSettings').innerHTML = `
-        <div><div class="val">${d.power}%</div><div class="lbl">Power</div></div>
-        <div><div class="val">${d.speed}</div><div class="lbl">Speed</div></div>
-        <div><div class="val">1</div><div class="lbl">Pass</div></div>
+        <div><div class="val">${job.power}%</div><div class="lbl">Power</div></div>
+        <div><div class="val">${job.speed}</div><div class="lbl">Speed</div></div>
+        <div><div class="val">${job.passes}</div><div class="lbl">Pass</div></div>
       `;
       document.getElementById('laserDetails').style.display = 'block';
       renderLaserPhotos();
@@ -1172,22 +1173,25 @@ const enderModels = [
 ];
 let selectedEnder = null;
 
-const ENDER_PLA = [
-  ["Printer", (typeof bwPrinterProfile === 'function' ? bwPrinterProfile().name : 'FDM printer')],
-  ["Filament", "PLA 1.75 mm"],
-  ["Nozzle", "200 °C (0.4 mm nozzle)"],
-  ["Bed", "60 °C (glass)"],
-  ["Layer height", "0.2 mm (Standard)"],
-  ["Fine", "0.12 mm layers, slower, for small text and detail"],
-  ["Draft", "0.28 mm layers, faster, for simple shapes"],
-  ["Infill", "20%"],
-  ["Print speed", "50 mm/s"],
-  ["Retraction", "5 mm at 45 mm/s (Bowden)"],
-  ["First layer", "0.2 mm high, 20 mm/s, bed 60 °C"]
-];
+function enderPlaRows() {
+  const p = (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { name: 'FDM printer', nozzleTemp: 200, bedTemp: 60, nozzle: 0.4, filament: 1.75, retract: 5, retractSpeed: 45 };
+  return [
+    ["Printer", p.name],
+    ["Filament", "PLA " + p.filament + " mm"],
+    ["Nozzle", p.nozzleTemp + " °C (" + p.nozzle + " mm nozzle)"],
+    ["Bed", p.bedTemp + " °C"],
+    ["Layer height", "0.2 mm (Standard)"],
+    ["Fine", "0.12 mm layers, slower, for small text and detail"],
+    ["Draft", "0.28 mm layers, faster, for simple shapes"],
+    ["Infill", "20%"],
+    ["Print speed", "50 mm/s"],
+    ["Retraction", p.retract + " mm at " + p.retractSpeed + " mm/s"],
+    ["First layer", "0.2 mm high, 20 mm/s, bed " + p.bedTemp + " °C"]
+  ];
+}
 
 function enderRows(m) {
-  return ENDER_PLA.concat([["Supports", m.supports], ["STL file", m.stl], ["Source", m.source]]);
+  return enderPlaRows().concat([["Supports", m.supports], ["STL file", m.stl], ["Source", m.source]]);
 }
 
 function renderEnderPhotos() {
@@ -1515,12 +1519,15 @@ function laserLog(msg) {
 }
 function laserSetStatus(s) { document.getElementById('laserConnStatus').textContent = s; }
 function laserButtons() {
-  const c = GRBL.connected, r = GRBL.running;
+  const exportOnly = typeof bwLaserExportOnly === 'function' && bwLaserExportOnly();
+  const c = GRBL.connected && !exportOnly, r = GRBL.running;
   document.getElementById('btnLaserFrame').disabled = !c || r;
   document.getElementById('btnLaserStart').disabled = !c || r;
   document.getElementById('btnLaserHold').disabled = !c;
   document.getElementById('btnLaserResume').disabled = !c;
   document.getElementById('btnLaserStop').disabled = !c;
+  const connect = document.getElementById('btnLaserConnect');
+  if (connect) connect.disabled = exportOnly;
 }
 
 // CH340 WebUSB driver (fallback when Web Serial is missing). Init sequence follows the Linux ch341 driver.
@@ -1617,6 +1624,7 @@ function grblSendLine(line) {
 
 async function laserConnect() {
   try {
+    if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) { laserSetStatus('This laser is export-only. Download SVG or DXF for LightBurn or RDWorks.'); return; }
     if (GRBL.connected) { laserSetStatus('Already connected (' + GRBL.kind + ')'); return; }
     if (!window.isSecureContext) throw new Error('Needs https.');
     if ('serial' in navigator) {
@@ -1706,6 +1714,7 @@ async function laserStream(lines, label) {
 
 async function laserFrame() {
   try {
+    if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) { laserLog('This laser is export-only. USB framing is disabled.'); return; }
     const b = laserBounds(laserJobLines());
     const low = document.getElementById('laserFrameLow').checked;
     const f = n => n.toFixed(2);
@@ -1720,6 +1729,7 @@ async function laserFrame() {
 
 async function laserStart() {
   try {
+    if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) { laserLog('This laser is export-only. USB sending is disabled.'); return; }
     if (!confirm('Start engraving? Wear goggles, keep ventilation on, and stay with the laser.')) return;
     await laserStream(laserJobLines(), 'Engraving');
   } catch (e) { laserLog(e.message); }
@@ -2083,7 +2093,8 @@ generatePaths = function(d, text) {
   paths = paths.filter(p => !(p.pts.length === 1));
   const fill = laserFillOn ? paths.filter(p => p.closed) : [];
   const spacing = laserQuality === 'quality' ? laserFillSpacing : Math.max(laserFillSpacing, 0.2);
-  return buildLaserGcode(paths, { power: d.power, speed: d.speed, name: d.name + (text ? ' (' + text + ')' : ''), fill, fillSpacing: spacing, mode: 'engrave' });
+  const job = (typeof bwLaserJobSettings === 'function') ? bwLaserJobSettings(d) : { power: d.power, speed: d.speed, passes: 1 };
+  return buildLaserGcode(paths, { power: job.power, speed: job.speed, passes: job.passes, name: d.name + (text ? ' (' + text + ')' : ''), fill, fillSpacing: spacing, mode: 'engrave' });
 };
 
 
@@ -2441,6 +2452,8 @@ async function mfPick(ev, machine) {
     document.getElementById('mfPreview').style.display = (kind === 'stl' || kind === '3mf') ? 'none' : 'block';
     document.getElementById('mfDownloadBtn').textContent = kind === 'stl' ? 'Download raw .stl' : (kind === '3mf' ? 'Download raw .3mf' : 'Download');
     document.getElementById('mfSendBtn').style.display = machine === 'laser' ? 'block' : 'none';
+    const expRow = document.getElementById('mfLaserExportRow');
+    if (expRow) expRow.style.display = machine === 'laser' ? 'flex' : 'none';
     mfMsg('');
     mfRebuild();
     document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2543,6 +2556,8 @@ async function mfOpenItem(id) {
   document.getElementById('mfPreview').style.display = (it.kind === 'stl' || it.kind === '3mf') ? 'none' : 'block';
   document.getElementById('mfDownloadBtn').textContent = it.kind === 'stl' ? 'Download raw .stl' : (it.kind === '3mf' ? 'Download raw .3mf' : 'Download');
   document.getElementById('mfSendBtn').style.display = it.machine === 'laser' ? 'block' : 'none';
+  const expRowOpen = document.getElementById('mfLaserExportRow');
+  if (expRowOpen) expRowOpen.style.display = it.machine === 'laser' ? 'flex' : 'none';
   if (it.settings) {
     const s = it.settings;
     if (it.kind === 'svg') { document.getElementById('mfVecWidth').value = s.width; document.getElementById('mfVecMode').value = s.mode; }
@@ -2581,6 +2596,7 @@ function mfUseForLaser() {
   document.getElementById('mfLaserSend').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function mfLaserStart() {
+  if (typeof bwLaserExportOnly === 'function' && bwLaserExportOnly()) { laserLog('This laser is export-only. USB sending is disabled.'); return; }
   if (!mfLaserSelection) { laserLog('Choose a file first (Use with Send to laser).'); return; }
   if (!confirm('Start "' + mfLaserSelection.name + '"? Wear goggles, keep ventilation on, and stay with the laser.')) return;
   await laserStream(gcodeToLines(mfLaserSelection.gcode), 'Running ' + mfLaserSelection.name);
