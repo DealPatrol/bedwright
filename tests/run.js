@@ -12,6 +12,10 @@ const exp = require('../js/bw-export.js');
 const grid = require('../js/bw-testgrid.js');
 const threemf = require('../js/bw-3mf.js');
 const trace = require('../js/bw-trace.js');
+const meshLib = require('../js/bw-mesh.js');
+const qr = require('../js/bw-qr.js');
+const generators = require('../js/bw-generators.js');
+const opentype = require('../vendor/opentype.min.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -113,6 +117,8 @@ async function main() {
     const svg = exp.pathsToSvg(paths, { name: 'box', margin: 0, widthMm: 20, heightMm: 10 });
     assert.ok(svg.includes('width="20.000mm"'));
     assert.ok(svg.includes('data-layer="cut"'));
+    const filled = exp.pathsToSvg([{ pts: [[0, 0], [4, 0], [4, 4], [0, 4]], closed: true, layer: 'engrave-fill' }], { name: 'fill', margin: 0, widthMm: 4, heightMm: 4 });
+    assert.ok(filled.includes('fill="#0000ff"'));
     // Laser Y-up becomes SVG Y-down, so the top of the 10 mm box is at SVG y=0 after flip.
     assert.ok(/L20.000 0.000|M0.000 0.000/.test(svg) || svg.includes('0.000'));
     assert.ok(svg.includes('#ff0000'));
@@ -227,7 +233,7 @@ async function main() {
 
   await test('service worker caches new Phase 1 assets', () => {
     const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-    ['/js/bw-profiles.js', '/js/bw-3mf.js', '/profiles/lasers.json', '/profiles/printers.json', '/profiles/materials.json']
+    ['/js/bw-profiles.js', '/js/bw-3mf.js', '/js/bw-mesh.js', '/js/bw-qr.js', '/js/bw-generators.js', '/js/bw-generators-ui.js', '/profiles/lasers.json', '/profiles/printers.json', '/profiles/materials.json']
       .forEach(f => assert.ok(sw.includes(f), 'sw missing ' + f));
   });
 
@@ -288,6 +294,152 @@ async function main() {
     assert.strictEqual(result(4, 10, false, 'ALARM:1').ok, false);
     assert.strictEqual(result(4, 10, false, 'Timed out waiting for ok').ok, false);
     assert.strictEqual(result(4, 10, true, null).ok, false);
+  });
+
+  const font = opentype.parse(fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf')));
+  const genCtx = { font, bedX: 220, bedY: 220 };
+
+  function assertStl(result, label) {
+    assert.ok(result && result.stl, label + ' missing STL');
+    const parsed = meshLib.parseStl(result.stl);
+    assert.ok(parsed.tris.length > 0, label + ' has no triangles');
+    const b = meshLib.meshBounds(parsed.tris);
+    assert.ok(b.finite, label + ' has non-finite coordinates');
+    assert.ok(b.triCount > 8, label + ' triangle count too small');
+    assert.ok(b.w > 1 && b.d > 1 && b.h > 0.3, label + ' bounding box too small: ' + JSON.stringify(b));
+    parsed.tris.forEach(t => t.forEach(p => {
+      assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]), label + ' non-finite vertex');
+    }));
+    return b;
+  }
+  function assertLaser(result, label) {
+    assert.ok(result.svg && result.svg.includes('<svg'), label + ' SVG missing');
+    assert.ok(result.svg.includes('mm'), label + ' SVG missing mm units');
+    assert.ok(result.dxf && result.dxf.includes('LWPOLYLINE'), label + ' DXF missing polylines');
+    assert.ok(result.dxf.includes('$INSUNITS'), label + ' DXF missing units');
+  }
+
+  await test('QR encoder builds a scannable matrix with finder patterns', () => {
+    const url = qr.encode('https://bedwright.vercel.app');
+    assert.ok(url.size >= 21);
+    assert.ok(qr.finderOk(url));
+    const wifi = qr.encode(qr.wifiPayload('Workshop', 'secret', 'WPA'));
+    assert.ok(qr.finderOk(wifi));
+    assert.ok(wifi.text.startsWith('WIFI:T:WPA;S:Workshop;P:secret;;'));
+    const plain = qr.encode('Bedwright');
+    assert.ok(qr.finderOk(plain));
+  });
+
+  await test('keychain generator exports STL and laser files', () => {
+    const r = generators.build('keychain', { text: 'MAKER', shape: 'pill', width: 60, height: 22, holeD: 5 }, genCtx);
+    const b = assertStl(r, 'keychain');
+    assert.ok(b.w > 50 && b.w < 70);
+    assertLaser(r, 'keychain');
+    const tag = generators.build('keychain', { text: 'ACE', shape: 'tag' }, genCtx);
+    assertStl(tag, 'keychain-tag');
+    const tight = generators.build('keychain', { text: 'A', shape: 'pill', width: 28, height: 14, holeD: 12 }, genCtx);
+    assertStl(tight, 'keychain-tight');
+    const holePath = tight.paths.find(p => p.layer === 'cut' && p.pts.length > 8 && p.pts.length < 40);
+    const outline = tight.paths.find(p => p.layer === 'cut' && p !== holePath);
+    assert.ok(holePath && outline);
+    holePath.pts.forEach(pt => assert.ok(meshLib.pointInPoly(pt, outline.pts), 'keyring hole left the outline'));
+  });
+
+  await test('QR plaque generator exports raised STL and engrave files', () => {
+    const r = generators.build('qr', { qrMode: 'url', url: 'https://bedwright.vercel.app', mountHoles: true, deskStand: true }, genCtx);
+    assertStl(r, 'qr');
+    assertLaser(r, 'qr');
+    assert.ok(r.qr && qr.finderOk(r.qr));
+    const wifi = generators.build('qr', { qrMode: 'wifi', ssid: 'Shop', password: 'abc123' }, genCtx);
+    assert.ok(wifi.payload.includes('WIFI:T:WPA;S:Shop;P:abc123;;'));
+    assert.ok(r.svg.includes('fill="#0000ff"'), 'QR modules should export as filled engrave paths');
+    const holeCuts = r.paths.filter(p => p.layer === 'cut' && p.pts.length === 20);
+    assert.strictEqual(holeCuts.length, 4);
+    const fillPts = [];
+    r.paths.filter(p => p.layer === 'engrave-fill').forEach(p => p.pts.forEach(q => fillPts.push(q)));
+    const qrBox = meshLib.boundsPts(fillPts);
+    const plate = r.paths.find(p => p.layer === 'cut' && p.pts.length !== 20);
+    holeCuts.forEach(h => {
+      const hb = meshLib.boundsPts(h.pts);
+      const overlap = hb.maxX > qrBox.minX - 0.4 && hb.minX < qrBox.maxX + 0.4 && hb.maxY > qrBox.minY - 0.4 && hb.minY < qrBox.maxY + 0.4;
+      assert.ok(!overlap, 'mounting hole overlaps the QR area');
+      h.pts.forEach(pt => assert.ok(meshLib.pointInPoly(pt, plate.pts), 'mounting hole left the plaque'));
+    });
+  });
+
+  await test('cable tag generator lays out a batch on the bed', () => {
+    const r = generators.build('tags', { labels: 'Router\nPrinter\nMonitor', tagStyle: 'ziptie' }, genCtx);
+    assertStl(r, 'tags');
+    assertLaser(r, 'tags');
+    assert.strictEqual(r.labels.length, 3);
+    assert.ok(r.layout.fits);
+    const clip = generators.build('tags', { labels: 'USB\nHDMI', tagStyle: 'clip' }, genCtx);
+    assertStl(clip, 'tags-clip');
+  });
+
+  await test('box generator exports printable STL and finger-joint panels', () => {
+    const r = generators.build('box', { boxW: 80, boxD: 60, boxH: 40, wall: 2, divRows: 1, divCols: 2, lid: true, materialT: 3 }, genCtx);
+    const b = assertStl(r, 'box');
+    assert.ok(b.w >= 80);
+    assertLaser(r, 'box');
+    assert.ok(r.paths.length >= 5);
+    assert.ok(r.materialT === 3);
+    assert.ok(r.lid && r.lid.lipW < r.lid.openingW && r.lid.lipD < r.lid.openingD);
+  });
+
+  await test('cookie cutter generator builds a blade mesh and stencil', () => {
+    ['heart', 'star', 'paw', 'bone', 'tree', 'circle', 'hexagon'].forEach(shape => {
+      const r = generators.build('cookie', { cutterShape: shape, cutterSize: 50 }, genCtx);
+      assertStl(r, 'cookie-' + shape);
+      assertLaser(r, 'cookie-' + shape);
+    });
+    const sample = generators.sampleGray(64, 64);
+    const traced = generators.build('cookie', { silhouette: sample, cutterSize: 48 }, genCtx);
+    assertStl(traced, 'cookie-trace');
+  });
+
+  await test('lithophane generator builds a heightmap STL from a sample photo', () => {
+    const sample = generators.sampleGray(80, 80);
+    const flat = generators.build('litho', { image: sample, lithoW: 70, lithoStyle: 'flat', minT: 0.8, maxT: 3 }, genCtx);
+    const b = assertStl(flat, 'litho-flat');
+    assert.ok(b.w > 60 && b.h > 1.5);
+    const curved = generators.build('litho', { image: sample, lithoStyle: 'curved' }, genCtx);
+    assertStl(curved, 'litho-curved');
+    const framed = generators.build('litho', { image: sample, lithoStyle: 'framed', invert: true }, genCtx);
+    assertStl(framed, 'litho-framed');
+    assert.ok(!flat.svg);
+    const band = { w: 24, h: 24, gray: new Float32Array(24 * 24) };
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) band.gray[y * 24 + x] = y < 8 ? 20 : 230;
+    const oriented = generators.build('litho', { image: band, lithoW: 48, lithoStyle: 'flat', minT: 0.8, maxT: 3.2, detail: 24 }, genCtx);
+    let topZ = 0, botZ = 0, topN = 0, botN = 0;
+    oriented.mesh.tris.forEach(t => t.forEach(p => {
+      if (p[2] < 0.2) return;
+      if (p[1] > oriented.bounds.maxY - 8) { topZ += p[2]; topN++; }
+      if (p[1] < oriented.bounds.minY + 8) { botZ += p[2]; botN++; }
+    }));
+    assert.ok(topN && botN && (topZ / topN) > (botZ / botN) + 0.4, 'lithophane photo is upside down');
+    const curvedShift = generators.build('litho', { image: sample, lithoStyle: 'curved', lithoW: 70, minT: 0.8, maxT: 3.2, detail: 48 }, genCtx);
+    assert.ok(curvedShift.bounds.minZ >= -0.01);
+  });
+
+  await test('generator bed-size bounds checks flag oversized work', () => {
+    const small = meshLib.fitOnBed(80, 40, 60, 60);
+    assert.strictEqual(small.fits, false);
+    const ok = meshLib.fitOnBed(80, 40, 220, 220);
+    assert.strictEqual(ok.fits, true);
+    const rotated = meshLib.fitOnBed(100, 40, 50, 120);
+    assert.strictEqual(rotated.fits, true);
+    assert.strictEqual(rotated.rotated, true);
+    const tags = generators.build('tags', { labels: Array.from({ length: 12 }, (_, i) => 'BIN' + i).join('\n'), tagW: 50, tagH: 20 }, { font, bedX: 80, bedY: 80 });
+    assert.ok(tags.layout.widthMm > 0 && tags.layout.heightMm > 0);
+  });
+
+  await test('generators tab is in the main UI', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="generatorsMode"'));
+    assert.ok(html.includes('id="generatorsSection"'));
+    assert.ok(html.includes('js/bw-generators.js'));
+    assert.ok(html.includes('Send to slicer'));
   });
 
   console.log('\n' + passed + ' checks passed');

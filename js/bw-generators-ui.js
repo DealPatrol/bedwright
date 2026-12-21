@@ -1,0 +1,453 @@
+/* Generators gallery UI: cards, live preview, bed checks, download and one-tap handoff. */
+'use strict';
+
+const BW_GEN = {
+  id: null,
+  result: null,
+  yaw: 0.7,
+  pitch: 0.55,
+  dragging: false,
+  lastX: 0,
+  lastY: 0,
+  image: null,
+  cookieImage: null,
+  font: null
+};
+
+function bwGenPrinterBed() {
+  const p = (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { bedX: 220, bedY: 220, bedZ: 250, name: 'printer' };
+  return { x: p.bedX || 220, y: p.bedY || 220, z: p.bedZ || 250, name: p.name || 'printer' };
+}
+function bwGenLaserBed() {
+  const p = (typeof bwLaserProfile === 'function') ? bwLaserProfile() : { workX: 130, workY: 130, name: 'laser' };
+  return { x: p.workX || 130, y: p.workY || 130, name: p.name || 'laser' };
+}
+
+function bwGenEnsureFont() {
+  if (BW_GEN.font) return Promise.resolve(BW_GEN.font);
+  if (typeof loadOutlineFont === 'function') {
+    return loadOutlineFont().then(f => { BW_GEN.font = f || (typeof fontObj !== 'undefined' ? fontObj : null); return BW_GEN.font; });
+  }
+  return Promise.resolve(null);
+}
+
+function bwGenVal(id, def) {
+  const el = document.getElementById(id);
+  if (!el) return def;
+  if (el.type === 'checkbox') return el.checked;
+  return el.value;
+}
+function bwGenNum(id, def) {
+  const n = parseFloat(bwGenVal(id, def));
+  return isFinite(n) ? n : def;
+}
+
+function bwGenSyncQrFields() {
+  const mode = bwGenVal('genQrMode', 'url');
+  document.querySelectorAll('[data-qr]').forEach(el => { el.style.display = el.getAttribute('data-qr') === mode ? '' : 'none'; });
+}
+function bwGenParams() {
+  const id = BW_GEN.id;
+  if (id === 'keychain') return {
+    text: bwGenVal('genKcText', 'MAKER'), shape: bwGenVal('genKcShape', 'pill'),
+    holeD: bwGenNum('genKcHole', 5), width: bwGenNum('genKcW', 60), height: bwGenNum('genKcH', 22),
+    baseH: bwGenNum('genKcBase', 2.4), textH: bwGenNum('genKcTextH', 0.8)
+  };
+  if (id === 'qr') {
+    bwGenSyncQrFields();
+    return {
+    qrMode: bwGenVal('genQrMode', 'url'), url: bwGenVal('genQrUrl', 'https://bedwright.vercel.app'),
+    text: bwGenVal('genQrText', 'Bedwright'), ssid: bwGenVal('genQrSsid', 'Workshop'),
+    password: bwGenVal('genQrPass', ''), wifiAuth: bwGenVal('genQrAuth', 'WPA'),
+    moduleMm: bwGenNum('genQrMod', 1.6), mountHoles: bwGenVal('genQrHoles', false),
+    deskStand: bwGenVal('genQrStand', false), holeD: bwGenNum('genQrHoleD', 3.2)
+    };
+  }
+  if (id === 'tags') return {
+    labels: bwGenVal('genTagLabels', 'Router\nPrinter\nMonitor'), tagStyle: bwGenVal('genTagStyle', 'ziptie'),
+    tagW: bwGenNum('genTagW', 42), tagH: bwGenNum('genTagH', 16), tagT: bwGenNum('genTagT', 2)
+  };
+  if (id === 'box') return {
+    boxW: bwGenNum('genBoxW', 80), boxD: bwGenNum('genBoxD', 60), boxH: bwGenNum('genBoxH', 40),
+    wall: bwGenNum('genBoxWall', 2), divRows: bwGenNum('genBoxRows', 1), divCols: bwGenNum('genBoxCols', 2),
+    lid: bwGenVal('genBoxLid', true), materialT: bwGenNum('genBoxMat', 3)
+  };
+  if (id === 'cookie') return {
+    cutterShape: bwGenVal('genCkShape', 'heart'), cutterSize: bwGenNum('genCkSize', 55),
+    cutterH: bwGenNum('genCkH', 14), bladeT: bwGenNum('genCkBlade', 0.9), rimW: bwGenNum('genCkRim', 8),
+    silhouette: BW_GEN.cookieImage
+  };
+  if (id === 'litho') return {
+    lithoW: bwGenNum('genLiW', 80), minT: bwGenNum('genLiMin', 0.8), maxT: bwGenNum('genLiMax', 3.2),
+    invert: bwGenVal('genLiInv', false), lithoStyle: bwGenVal('genLiStyle', 'flat'),
+    detail: bwGenNum('genLiDetail', 120), image: BW_GEN.image
+  };
+  return {};
+}
+
+function bwGenShowGallery() {
+  BW_GEN.id = null;
+  BW_GEN.result = null;
+  const gal = document.getElementById('genGallery');
+  const work = document.getElementById('genWorkspace');
+  if (gal) gal.style.display = 'block';
+  if (work) work.style.display = 'none';
+}
+
+function bwGenOpen(id) {
+  BW_GEN.id = id;
+  const gal = document.getElementById('genGallery');
+  const work = document.getElementById('genWorkspace');
+  if (gal) gal.style.display = 'none';
+  if (work) work.style.display = 'block';
+  document.querySelectorAll('.gen-form').forEach(el => { el.style.display = el.dataset.gen === id ? 'block' : 'none'; });
+  const meta = (BWGenerators.CATALOG || []).find(c => c.id === id);
+  const title = document.getElementById('genWorkTitle');
+  if (title && meta) title.textContent = meta.name;
+  const laserRow = document.getElementById('genLaserActions');
+  if (laserRow) laserRow.style.display = meta && meta.laser ? 'flex' : 'none';
+  const laserSend = document.getElementById('genSendLaserBtn');
+  if (laserSend) laserSend.style.display = meta && meta.laser ? 'block' : 'none';
+  bwGenRebuild();
+  if (work) work.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function bwGenSetStatus(text, kind) {
+  const el = document.getElementById('genStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'onetap-status' + (kind ? ' ' + kind : '');
+}
+
+function bwGenBedNote(result) {
+  const printer = bwGenPrinterBed();
+  const laser = bwGenLaserBed();
+  const w = result.widthMm || result.bounds.w;
+  const d = result.depthMm || result.bounds.d;
+  const h = result.heightMm || result.bounds.h;
+  const lines = [];
+  lines.push('Model ' + w.toFixed(1) + ' × ' + d.toFixed(1) + ' × ' + h.toFixed(1) + ' mm.');
+  let warn = false;
+  if (result.print !== false) {
+    const fit = BWMesh.fitOnBed(w, d, printer.x, printer.y);
+    const tall = h > printer.z + 0.01;
+    if (!fit.fits || tall) {
+      warn = true;
+      lines.push('Too large for ' + printer.name + ' (' + printer.x + ' × ' + printer.y + ' × ' + printer.z + ' mm).');
+    } else lines.push('Fits ' + printer.name + ' bed (' + printer.x + ' × ' + printer.y + ' mm).');
+  }
+  if (result.laser) {
+    const lw = result.sheetW || w, lh = result.sheetH || d;
+    const fitL = BWMesh.fitOnBed(lw, lh, laser.x, laser.y);
+    if (!fitL.fits) {
+      warn = true;
+      lines.push('Laser sheet ' + lw.toFixed(1) + ' × ' + lh.toFixed(1) + ' mm is larger than ' + laser.name + ' (' + laser.x + ' × ' + laser.y + ' mm).');
+    } else lines.push('Laser file fits ' + laser.name + ' (' + laser.x + ' × ' + laser.y + ' mm).');
+  }
+  return { text: lines.join(' '), warn };
+}
+
+async function bwGenRebuild() {
+  if (!BW_GEN.id || !window.BWGenerators) return;
+  bwGenSetStatus('Building ' + BW_GEN.id + '…', 'busy');
+  try {
+    const font = await bwGenEnsureFont();
+    const printer = bwGenPrinterBed();
+    const laser = bwGenLaserBed();
+    const ctx = { font, bedX: Math.min(printer.x, laser.x), bedY: Math.min(printer.y, laser.y) };
+    const result = BWGenerators.build(BW_GEN.id, bwGenParams(), ctx);
+    BW_GEN.result = result;
+    const note = bwGenBedNote(result);
+    const dims = document.getElementById('genDims');
+    if (dims) {
+      dims.textContent = note.text;
+      dims.className = 'stl-dims' + (note.warn ? ' stl-warn-box' : '');
+    }
+    bwGenDrawPreview();
+    bwGenSetStatus(note.warn ? note.text : ('Ready: ' + result.triCount + ' triangles. Download or send it into the slicer or laser workspace.'), note.warn ? 'warn' : '');
+  } catch (e) {
+    BW_GEN.result = null;
+    bwGenSetStatus(e.message || String(e), 'err');
+  }
+}
+
+function bwGenDrawPreview() {
+  const result = BW_GEN.result;
+  const c2 = document.getElementById('genPreview2d');
+  const c3 = document.getElementById('genPreview3d');
+  if (c2) bwGenDraw2d(c2, result);
+  if (c3) bwGenDraw3d(c3, result);
+}
+
+function bwGenDraw2d(cv, result) {
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
+  if (!result) return;
+  if (result.qr) {
+    const qr = result.qr, n = qr.size, quiet = 2;
+    const scale = Math.min((W - 16) / (n + quiet * 2), (H - 16) / (n + quiet * 2));
+    const ox = (W - (n + quiet * 2) * scale) / 2, oy = (H - (n + quiet * 2) * scale) / 2;
+    ctx.fillStyle = '#fff'; ctx.fillRect(ox, oy, (n + quiet * 2) * scale, (n + quiet * 2) * scale);
+    ctx.fillStyle = '#1a1612';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules[y][x]) ctx.fillRect(ox + (x + quiet) * scale, oy + (y + quiet) * scale, scale + 0.2, scale + 0.2);
+    return;
+  }
+  if (result.image && BW_GEN.id === 'litho') {
+    const img = result.image;
+    const scale = Math.min((W - 12) / img.w, (H - 12) / img.h);
+    const ox = (W - img.w * scale) / 2, oy = (H - img.h * scale) / 2;
+    const pix = ctx.createImageData(img.w, img.h);
+    for (let i = 0; i < img.w * img.h; i++) {
+      const g = img.gray[i];
+      pix.data[i * 4] = pix.data[i * 4 + 1] = pix.data[i * 4 + 2] = g;
+      pix.data[i * 4 + 3] = 255;
+    }
+    const tmp = document.createElement('canvas'); tmp.width = img.w; tmp.height = img.h;
+    tmp.getContext('2d').putImageData(pix, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tmp, ox, oy, img.w * scale, img.h * scale);
+    return;
+  }
+  const paths = result.paths || [];
+  if (!paths.length) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  paths.forEach(p => p.pts.forEach(q => { minX = Math.min(minX, q[0]); minY = Math.min(minY, q[1]); maxX = Math.max(maxX, q[0]); maxY = Math.max(maxY, q[1]); }));
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const sc = Math.min((W - 20) / bw, (H - 20) / bh);
+  const ox = (W - bw * sc) / 2, oy = (H + bh * sc) / 2;
+  paths.forEach(p => {
+    ctx.beginPath();
+    p.pts.forEach((q, i) => {
+      const x = ox + (q[0] - minX) * sc, y = oy - (q[1] - minY) * sc;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    if (p.closed) ctx.closePath();
+    ctx.strokeStyle = p.layer === 'cut' ? '#c0392b' : (p.layer === 'engrave-fill' ? '#1f4f9a' : '#1a1612');
+    ctx.lineWidth = 1.2;
+    if (p.layer === 'engrave-fill') { ctx.fillStyle = '#1a1612'; ctx.fill(); }
+    else ctx.stroke();
+  });
+}
+
+function bwGenDraw3d(cv, result) {
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#f5f1ea'; ctx.fillRect(0, 0, W, H);
+  if (!result || !result.mesh) return;
+  const verts = BWMesh.vertsForPreview(result.mesh);
+  const b = result.bounds;
+  const printer = bwGenPrinterBed();
+  const yaw = BW_GEN.yaw, pitch = BW_GEN.pitch;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cx0 = (b.minX + b.maxX) / 2, cy0 = (b.minY + b.maxY) / 2, cz0 = (b.minZ + b.maxZ) / 2;
+  const span = Math.max(b.w, b.d, b.h, 20) * 1.7;
+  const pxScale = Math.min(W, H) * 0.72 / span;
+  const proj = (x, y, z) => {
+    const dx = x - cx0, dy = y - cy0, dz = z - cz0;
+    const x1 = dx * cy - dy * sy;
+    const y1 = dx * sy + dy * cy;
+    const y2 = y1 * sp + dz * cp;
+    const z2 = y1 * cp - dz * sp;
+    return [W / 2 + x1 * pxScale, H * 0.56 - y2 * pxScale, z2];
+  };
+  ctx.strokeStyle = '#dfd8cc';
+  ctx.beginPath();
+  const bedX = printer.x, bedY = printer.y;
+  const step = bedX > 280 ? 25 : 20;
+  for (let g = 0; g <= bedX + 0.01; g += step) { const a = proj(g, 0, 0), c = proj(g, bedY, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); }
+  for (let g = 0; g <= bedY + 0.01; g += step) { const a = proj(0, g, 0), c = proj(bedX, g, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); }
+  ctx.stroke();
+  const triCount = verts.length / 9;
+  const skip = triCount > 7000 ? Math.ceil(triCount / 7000) : 1;
+  const lx = 0.45, ly = -0.55, lz = 0.7;
+  const drawList = [];
+  for (let t = 0; t < triCount; t += skip) {
+    const o = t * 9;
+    const ax = verts[o], ay = verts[o + 1], az = verts[o + 2];
+    const bx = verts[o + 3], by = verts[o + 4], bz = verts[o + 5];
+    const cx = verts[o + 6], cy2 = verts[o + 7], cz = verts[o + 8];
+    const pa = proj(ax, ay, az), pb = proj(bx, by, bz), pc = proj(cx, cy2, cz);
+    const cross2d = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+    if (cross2d > 0) continue;
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy2 - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mag = Math.hypot(nx, ny, nz) || 1;
+    const ndl = Math.max(0, (nx * lx + ny * ly + nz * lz) / mag);
+    drawList.push({ pa, pb, pc, z: (pa[2] + pb[2] + pc[2]) / 3, light: Math.round(36 + ndl * 32) });
+  }
+  drawList.sort((a, b) => a.z - b.z);
+  drawList.forEach(t => {
+    ctx.beginPath(); ctx.moveTo(t.pa[0], t.pa[1]); ctx.lineTo(t.pb[0], t.pb[1]); ctx.lineTo(t.pc[0], t.pc[1]); ctx.closePath();
+    ctx.fillStyle = 'hsl(36, 38%, ' + t.light + '%)';
+    ctx.fill();
+  });
+}
+
+function bwGenBindPreview() {
+  const cv = document.getElementById('genPreview3d');
+  if (!cv || cv.dataset.bound) return;
+  cv.dataset.bound = '1';
+  const start = (x, y) => { BW_GEN.dragging = true; BW_GEN.lastX = x; BW_GEN.lastY = y; };
+  const move = (x, y) => {
+    if (!BW_GEN.dragging) return;
+    BW_GEN.yaw += (x - BW_GEN.lastX) * 0.01;
+    BW_GEN.pitch = Math.max(-1.2, Math.min(1.2, BW_GEN.pitch + (y - BW_GEN.lastY) * 0.01));
+    BW_GEN.lastX = x; BW_GEN.lastY = y;
+    bwGenDraw3d(cv, BW_GEN.result);
+  };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); start(e.clientX, e.clientY); });
+  cv.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+  cv.addEventListener('pointerup', () => { BW_GEN.dragging = false; });
+}
+
+async function bwGenDownload(kind) {
+  const r = BW_GEN.result;
+  if (!r) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
+  const base = 'bedwright-' + (BW_GEN.id || 'generator');
+  if (kind === 'stl') await bwSaveFile(new Blob([r.stl], { type: 'model/stl' }), base + '.stl');
+  else if (kind === 'svg') await bwSaveFile(r.svg, base + '.svg');
+  else if (kind === 'dxf') await bwSaveFile(r.dxf, base + '.dxf');
+}
+
+async function bwGenSendSlicer() {
+  const r = BW_GEN.result;
+  if (!r || !r.stl) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
+  const blob = new Blob([r.stl], { type: 'model/stl' });
+  const item = { id: typeof mfId === 'function' ? mfId() : null, name: (BWGenerators.CATALOG.find(c => c.id === BW_GEN.id) || {}).name || 'Generator', fileName: 'bedwright-' + BW_GEN.id + '.stl', kind: 'stl', machine: 'ender', created: Date.now(), blob };
+  if (typeof setPrinter === 'function') setPrinter('ender');
+  if (typeof setModeFiles === 'function') setModeFiles();
+  MF.current = item;
+  document.getElementById('mfEditor').style.display = 'block';
+  document.getElementById('mfEditorTitle').textContent = 'Generator STL (printer)';
+  document.getElementById('mfName').value = item.name;
+  document.getElementById('mfLaserVectorOpts').style.display = 'none';
+  document.getElementById('mfLaserRasterOpts').style.display = 'none';
+  document.getElementById('mfStlOpts').style.display = 'block';
+  document.getElementById('mfPreview').style.display = 'none';
+  document.getElementById('mfDownloadBtn').textContent = 'Download raw .stl';
+  document.getElementById('mfSendBtn').style.display = 'none';
+  const expRow = document.getElementById('mfLaserExportRow');
+  if (expRow) expRow.style.display = 'none';
+  if (typeof mfRebuild === 'function') mfRebuild();
+  document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (typeof bwToast === 'function') bwToast('Loaded the generator STL into the slicer.');
+}
+
+async function bwGenSendLaser() {
+  const r = BW_GEN.result;
+  if (!r || !r.svg) { if (typeof bwToast === 'function') bwToast('This generator has no laser file.', true); return; }
+  const item = { id: typeof mfId === 'function' ? mfId() : null, name: (BWGenerators.CATALOG.find(c => c.id === BW_GEN.id) || {}).name || 'Generator', fileName: 'bedwright-' + BW_GEN.id + '.svg', kind: 'svg', machine: 'laser', created: Date.now(), text: r.svg };
+  if (typeof setModeFiles === 'function') setModeFiles();
+  MF.current = item;
+  document.getElementById('mfEditor').style.display = 'block';
+  document.getElementById('mfEditorTitle').textContent = 'Generator SVG (laser)';
+  document.getElementById('mfName').value = item.name;
+  document.getElementById('mfLaserVectorOpts').style.display = 'block';
+  document.getElementById('mfLaserRasterOpts').style.display = 'none';
+  document.getElementById('mfStlOpts').style.display = 'none';
+  document.getElementById('mfPreview').style.display = 'block';
+  document.getElementById('mfDownloadBtn').textContent = 'Download';
+  document.getElementById('mfSendBtn').style.display = 'block';
+  const expRow = document.getElementById('mfLaserExportRow');
+  if (expRow) expRow.style.display = 'flex';
+  let minX = Infinity, maxX = -Infinity;
+  (r.paths || []).forEach(p => (p.pts || []).forEach(q => { if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0]; }));
+  const nativeW = (isFinite(minX) && isFinite(maxX)) ? Math.max(5, maxX - minX) : (r.widthMm || 60);
+  const width = Math.min(bwGenLaserBed().x, nativeW);
+  const wEl = document.getElementById('mfVecWidth');
+  if (wEl) wEl.value = String(+width.toFixed(2));
+  const modeEl = document.getElementById('mfVecMode');
+  if (modeEl) modeEl.value = (r.paths || []).some(p => p.layer === 'engrave-fill') ? 'fill' : 'line';
+  if (typeof mfRebuild === 'function') mfRebuild();
+  document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (typeof bwToast === 'function') bwToast('Loaded the generator SVG into the laser workspace.');
+}
+
+function bwGenReadImage(file, dest) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 360;
+      const sc = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(8, Math.round(img.width * sc));
+      c.height = Math.max(8, Math.round(img.height * sc));
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      const gray = BWTrace.imageToGray(data, c.width, c.height);
+      dest.gray = gray; dest.w = c.width; dest.h = c.height;
+      resolve(dest);
+    };
+    img.onerror = () => reject(new Error('Could not read that image.'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function bwGenOnLithoFile(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  BW_GEN.image = BW_GEN.image || {};
+  try { await bwGenReadImage(file, BW_GEN.image); bwGenRebuild(); }
+  catch (e) { bwGenSetStatus(e.message, 'err'); }
+}
+async function bwGenOnCookieFile(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  BW_GEN.cookieImage = BW_GEN.cookieImage || {};
+  try { await bwGenReadImage(file, BW_GEN.cookieImage); bwGenRebuild(); }
+  catch (e) { bwGenSetStatus(e.message, 'err'); }
+}
+function bwGenUseSamplePhoto() {
+  BW_GEN.image = BWGenerators.sampleGray(96, 96);
+  bwGenRebuild();
+}
+function bwGenClearCookieImage() {
+  BW_GEN.cookieImage = null;
+  bwGenRebuild();
+}
+
+function bwGenRenderGallery() {
+  const grid = document.getElementById('genGrid');
+  if (!grid || !window.BWGenerators) return;
+  grid.innerHTML = '';
+  BWGenerators.CATALOG.forEach(g => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'photo-card gen-card';
+    card.dataset.gen = g.id;
+    card.setAttribute('aria-label', g.name + ', ' + g.badge);
+    card.innerHTML = '<div class="gen-thumb gen-thumb-' + g.id + '"></div><div class="label">' + g.name + '</div><div class="tap-hint">' + g.desc + '</div><div class="settings-badge">' + g.badge + '</div>';
+    card.onclick = () => bwGenOpen(g.id);
+    grid.appendChild(card);
+  });
+}
+
+function setModeGenerators() {
+  document.getElementById('laserSection').style.display = 'none';
+  document.getElementById('printSection').style.display = 'none';
+  const files = document.getElementById('filesSection');
+  if (files) files.style.display = 'none';
+  const gen = document.getElementById('generatorsSection');
+  if (gen) gen.style.display = 'block';
+  if (typeof bwSyncTabs === 'function') bwSyncTabs('generators');
+  bwGenRenderGallery();
+  bwGenBindPreview();
+  if (!BW_GEN.id) bwGenShowGallery();
+}
+
+function bwGenInit() {
+  bwGenRenderGallery();
+  bwGenBindPreview();
+  const work = document.getElementById('genWorkspace');
+  if (work) work.querySelectorAll('input, select, textarea').forEach(el => {
+    el.addEventListener('input', () => { if (BW_GEN.id) bwGenRebuild(); });
+    el.addEventListener('change', () => { if (BW_GEN.id) bwGenRebuild(); });
+  });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bwGenInit);
+else bwGenInit();

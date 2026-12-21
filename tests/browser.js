@@ -181,6 +181,37 @@ async function main() {
     })()`);
     if (parsed !== 12) throw new Error('3MF did not load into slicer, triCount=' + parsed);
 
+    await evaluate(cdp, `setMode('generators')`);
+    await new Promise(r => setTimeout(r, 400));
+    const genCards = await evaluate(cdp, 'document.querySelectorAll("#genGrid .gen-card").length');
+    if (genCards !== 6) throw new Error('Expected 6 generator cards, got ' + genCards);
+    const genIds = ['keychain', 'qr', 'tags', 'box', 'cookie', 'litho'];
+    for (const id of genIds) {
+      await evaluate(cdp, `bwGenOpen(${JSON.stringify(id)})`);
+      await new Promise(r => setTimeout(r, id === 'litho' || id === 'cookie' || id === 'keychain' ? 900 : 500));
+      const built = await evaluate(cdp, `(() => {
+        const r = BW_GEN.result;
+        return r && r.triCount > 8 && r.bounds && r.bounds.finite && document.getElementById('genPreview3d').width > 0;
+      })()`);
+      if (!built) throw new Error('Generator failed to build: ' + id + ' ' + await evaluate(cdp, 'document.getElementById("genStatus").textContent'));
+    }
+    await evaluate(cdp, `bwGenSendSlicer()`);
+    await new Promise(r => setTimeout(r, 700));
+    const sent = await evaluate(cdp, 'MF.current && MF.current.kind === "stl" && STL_STATE.meta && STL_STATE.meta.triCount > 8');
+    if (!sent) throw new Error('Generator STL did not load into the slicer');
+
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await evaluate(cdp, `setMode('generators'); bwGenShowGallery();`);
+    const mobileCards = await evaluate(cdp, 'document.querySelectorAll("#genGrid .gen-card").length');
+    if (mobileCards !== 6) throw new Error('Mobile gallery missing cards');
+    for (const id of genIds) {
+      await evaluate(cdp, `bwGenOpen(${JSON.stringify(id)})`);
+      await new Promise(r => setTimeout(r, 700));
+      const builtMobile = await evaluate(cdp, 'BW_GEN.result && BW_GEN.result.triCount > 8 && BW_GEN.result.bounds.finite');
+      if (!builtMobile) throw new Error('Mobile generator failed: ' + id);
+    }
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+
     const designs = await evaluate(cdp, 'laserDesigns.length');
     if (designs !== 23) throw new Error('Expected 23 laser designs, got ' + designs);
     const allDesigns = await evaluate(cdp, `laserDesigns.every(d => { try { return generatePaths(d, "A").includes("G1"); } catch (e) { return false; } })`);
