@@ -107,6 +107,25 @@ async function main() {
     const status = await evaluate(cdp, 'document.getElementById("laserTapStatus").textContent');
     if (!/G-code for/.test(status)) throw new Error('One-tap laser prepare failed: ' + status);
 
+    const designPower = await evaluate(cdp, `(() => {
+      const shown = document.querySelector('#laserSettings .val').textContent;
+      return { shown, design: laserDesigns[0].power + '%', applied: BW_MAT.applied };
+    })()`);
+    if (designPower.applied || designPower.shown !== designPower.design) {
+      throw new Error('Default material preset overrode the design: ' + JSON.stringify(designPower));
+    }
+
+    const usb = await evaluate(cdp, `(() => {
+      const sel = document.getElementById('laserProfileSelect');
+      sel.value = 'co2-ruida';
+      sel.onchange();
+      const locked = document.getElementById('btnLaserConnect').disabled;
+      sel.value = 'acmer-s1';
+      sel.onchange();
+      return { locked, connect: document.getElementById('btnLaserConnect').disabled, connect2: document.getElementById('btnLaserConnect2').disabled };
+    })()`);
+    if (!usb.locked || usb.connect || usb.connect2) throw new Error('USB controls did not recover after export-only laser: ' + JSON.stringify(usb));
+
     await evaluate(cdp, 'bwMakeTestGrid()');
     const gridStatus = await evaluate(cdp, 'document.getElementById("testGridStatus").textContent');
     if (!/Test grid ready/.test(gridStatus)) throw new Error('Test grid failed: ' + gridStatus);
@@ -120,6 +139,20 @@ async function main() {
     if (!exportOk) throw new Error('SVG/DXF export failed');
 
     await evaluate(cdp, `setMode('print'); setPrinter('ender');`);
+    const jobCard = await evaluate(cdp, `(() => {
+      document.querySelector('#enderPhotos .photo-card').click();
+      const before = document.getElementById('enderJobCard').textContent;
+      const sel = document.getElementById('printerProfileSelect');
+      sel.value = 'prusa-mk4';
+      sel.onchange();
+      const after = document.getElementById('enderJobCard').textContent;
+      sel.value = 'ender-3';
+      sel.onchange();
+      return { before, after };
+    })()`);
+    if (!/Ender/.test(jobCard.before) || !/MK4|Prusa/.test(jobCard.after)) {
+      throw new Error('Printer job card stayed stale: ' + JSON.stringify(jobCard));
+    }
     const printerTab = await evaluate(cdp, 'document.getElementById("printerEnder").textContent');
     if (!/FDM/.test(printerTab)) throw new Error('Printer tab still Ender-only: ' + printerTab);
 

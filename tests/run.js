@@ -149,6 +149,21 @@ async function main() {
     assert.strictEqual(mesh.triCount, 12);
   });
 
+  await test('external 3MF components resolve inside their own model part', async () => {
+    const cube = (size) => threemf.cube3mfXml(size).replace(/^[\s\S]*<resources>/, '').replace(/<\/resources>[\s\S]*$/, '');
+    const part = '<?xml version="1.0"?><model unit="millimeter"><resources>' + cube(8) +
+      '<object id="2" type="model"><components><component objectid="1"/></components></object></resources></model>';
+    const root = '<?xml version="1.0"?><model unit="millimeter" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources>' +
+      cube(1).replace('object id="1"', 'object id="2"') +
+      '<object id="3" type="model"><components><component p:path="/3D/Objects/part.model" objectid="2"/></components></object>' +
+      '</resources><build><item objectid="3"/></build></model>';
+    const mesh = await threemf.parse3mf(threemf.zipStore({ '3D/3dmodel.model': root, '3D/Objects/part.model': part }));
+    assert.strictEqual(mesh.triCount, 12);
+    let max = 0;
+    for (let i = 0; i < mesh.verts.length; i++) max = Math.max(max, mesh.verts[i]);
+    assert.ok(max >= 7.9 && max <= 8.1, 'expected the 8 mm part, got max ' + max);
+  });
+
   await test('auto-trace finds a square outline', () => {
     const w = 40, h = 40;
     const gray = new Float32Array(w * h).fill(255);
@@ -222,6 +237,30 @@ async function main() {
     const paths = exp.gcodeToExportPaths(g);
     assert.ok(paths.length >= 1);
     assert.ok(paths[0].pts.length > 3);
+  });
+
+  await test('G-code export follows radius arcs', () => {
+    const g = ['G21', 'G90', 'M5', 'G0 X0 Y0', 'M4 S400', 'G3 X10 Y0 R10', 'M5'].join('\n');
+    const paths = exp.gcodeToExportPaths(g);
+    assert.ok(paths.length >= 1);
+    const ys = paths[0].pts.map(p => p[1]);
+    assert.ok(Math.min.apply(null, ys) < -1, 'minor CCW radius arc should bulge below the chord');
+    assert.ok(paths[0].pts.some(p => Math.abs(p[0] - 5) < 0.4 && p[1] < -1));
+  });
+
+  await test('material presets stay unused until applied', () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-app.js'), 'utf8');
+    assert.ok(src.includes('applied: false'));
+    assert.ok(src.includes('if (!BW_MAT.applied) return { power: d.power, speed: d.speed, passes: 1 };'));
+    assert.ok(src.includes('bwShowMaterialPreset();'));
+    assert.ok(!/bwInitUniversal[\s\S]*bwApplyMaterialPreset\(\);/.test(src));
+  });
+
+  await test('USB controls unlock after leaving an export-only laser', () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-app.js'), 'utf8');
+    assert.ok(src.includes('function bwSyncLaserUsbControls'));
+    assert.ok(src.includes('laserButtons()'));
+    assert.ok(src.includes('btnLaserConnect2'));
   });
 
   await test('profile start G-code uses edited temperatures', () => {

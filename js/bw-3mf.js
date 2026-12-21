@@ -164,8 +164,8 @@
     if (!Object.keys(root.objects).length && !Object.keys(models).length) throw new Error('This 3MF contains no mesh objects.');
     const items = root.items.length ? root.items : Object.keys(root.objects).map(id => ({ objectid: id, transform: parseTransform(null) }));
     const nums = [];
-    function tableFor(path) {
-      if (!path) return root;
+    function tableFor(path, current) {
+      if (!path) return current || root;
       const key = String(path).replace(/^\//, '');
       const xmlPart = models[key] || models['3D/' + key] || models[key.replace(/^3D\//, '')];
       if (!xmlPart) throw new Error('This 3MF refers to a missing model part (' + path + ').');
@@ -175,7 +175,7 @@
       if (depth > 12) throw new Error('This 3MF has component nesting that is too deep.');
       const obj = table.objects[id];
       if (!obj) throw new Error('This 3MF refers to a missing object (' + id + ').');
-      obj.comps.forEach(c => emitObject(tableFor(c.path), c.objectid, mul43(t, c.transform), depth + 1));
+      obj.comps.forEach(c => emitObject(tableFor(c.path, table), c.objectid, mul43(t, c.transform), depth + 1));
       obj.tris.forEach(tri => {
         const a = obj.verts[tri[0]], b = obj.verts[tri[1]], c = obj.verts[tri[2]];
         if (!a || !b || !c) throw new Error('This 3MF has a triangle that points at a missing vertex.');
@@ -186,7 +186,7 @@
         nums.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
       });
     }
-    items.forEach(it => emitObject(tableFor(it.path), it.objectid, it.transform, 0));
+    items.forEach(it => emitObject(tableFor(it.path, root), it.objectid, it.transform, 0));
     if (nums.length < 9) throw new Error('This 3MF has no printable triangles.');
     return { verts: new Float32Array(nums), format: '3mf', triCount: nums.length / 9, unitScale: root.scale };
   }

@@ -116,6 +116,18 @@
     return out;
   }
 
+  function arcCenterFromRadius(x, y, nx, ny, radius, cw) {
+    const dx = nx - x, dy = ny - y;
+    const dist = Math.hypot(dx, dy);
+    const r = Math.abs(radius);
+    if (!(r > 0) || dist < 1e-9 || dist > r * 2 + 1e-6) return null;
+    const h = Math.sqrt(Math.max(0, r * r - (dist * dist) / 4));
+    const mx = (x + nx) / 2, my = (y + ny) / 2;
+    const px = -dy / dist, py = dx / dist;
+    const sign = (cw ? -1 : 1) * (radius < 0 ? -1 : 1);
+    return { i: mx + sign * h * px - x, j: my + sign * h * py - y };
+  }
+
   function arcPoints(x, y, nx, ny, i, j, cw) {
     const ox = x + i, oy = y + j;
     const r = Math.hypot(x - ox, y - oy) || 0.001;
@@ -162,8 +174,15 @@
       if (!cur) startCut();
       if (C === 'G1') cur.pts.push([nx, ny]);
       else if (C === 'G2' || C === 'G3') {
-        const mi = /I(-?[\d.]+)/i.exec(l), mj = /J(-?[\d.]+)/i.exec(l);
-        arcPoints(x, y, nx, ny, mi ? parseFloat(mi[1]) : 0, mj ? parseFloat(mj[1]) : 0, C === 'G2').forEach(p => cur.pts.push(p));
+        const mi = /I(-?[\d.]+)/i.exec(l), mj = /J(-?[\d.]+)/i.exec(l), mr = /R(-?[\d.]+)/i.exec(l);
+        let i = mi ? parseFloat(mi[1]) : null;
+        let j = mj ? parseFloat(mj[1]) : null;
+        if (i == null && j == null && mr) {
+          const center = arcCenterFromRadius(x, y, nx, ny, parseFloat(mr[1]), C === 'G2');
+          if (center) { i = center.i; j = center.j; }
+        }
+        if (i == null && j == null) cur.pts.push([nx, ny]);
+        else arcPoints(x, y, nx, ny, i || 0, j || 0, C === 'G2').forEach(p => cur.pts.push(p));
       }
       x = nx; y = ny;
     });

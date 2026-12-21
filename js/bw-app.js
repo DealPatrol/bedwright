@@ -28,8 +28,9 @@ function bwSliceOpt(base) {
   return o;
 }
 
-const BW_MAT = { power: null, speed: null, passes: 1 };
+const BW_MAT = { applied: false, power: null, speed: null, passes: 1 };
 function bwLaserJobSettings(d) {
+  if (!BW_MAT.applied) return { power: d.power, speed: d.speed, passes: 1 };
   return {
     power: BW_MAT.power != null ? BW_MAT.power : d.power,
     speed: BW_MAT.speed != null ? BW_MAT.speed : d.speed,
@@ -86,12 +87,7 @@ function bwRenderLaserProfile() {
     set('laserCustomX', p.workX); set('laserCustomY', p.workY); set('laserCustomW', p.wattage);
     set('laserCustomS', p.sMax); set('laserCustomMode', p.laserMode);
   }
-  ['laserSend', 'mfLaserSend'].forEach(id => {
-    const send = document.getElementById(id);
-    if (!send) return;
-    send.style.opacity = p.exportOnly ? '0.55' : '1';
-    send.querySelectorAll('button').forEach(b => { if (p.exportOnly) b.disabled = true; });
-  });
+  bwSyncLaserUsbControls();
   const vecW = document.getElementById('mfVecWidth'); if (vecW) vecW.max = String(p.workX);
   const rasW = document.getElementById('mfRasWidth'); if (rasW) rasW.max = String(p.workX);
   const workNote = document.getElementById('laserWorkNote');
@@ -119,6 +115,7 @@ function bwRenderPrinterProfile() {
   if (cap) cap.textContent = 'Drag to rotate preview · ' + p.bedX + ' × ' + p.bedY + ' mm bed';
   const sliceBtn = document.getElementById('btnStlSlice');
   if (sliceBtn && !sliceBtn.disabled) sliceBtn.textContent = 'Slice for ' + p.name;
+  bwRefreshPrinterJobCard();
   const custom = document.getElementById('printerCustomFields');
   if (custom) {
     const put = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
@@ -127,22 +124,67 @@ function bwRenderPrinterProfile() {
   }
 }
 
-function bwApplyMaterialPreset() {
+function bwSyncLaserUsbControls() {
+  const exportOnly = bwLaserExportOnly();
+  const ios = typeof BW_IOS !== 'undefined' && BW_IOS;
+  const locked = exportOnly || ios;
+  ['laserSend', 'mfLaserSend'].forEach(id => {
+    const send = document.getElementById(id);
+    if (!send) return;
+    send.style.opacity = locked ? '0.55' : '1';
+    if (locked) send.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  });
+  if (locked) return;
+  const connect = document.getElementById('btnLaserConnect');
+  const connect2 = document.getElementById('btnLaserConnect2');
+  if (connect) connect.disabled = false;
+  if (connect2) connect2.disabled = false;
+  if (typeof laserButtons === 'function') laserButtons();
+  ['Frame', 'Start', 'Hold', 'Resume', 'Stop'].forEach(k => {
+    const a = document.getElementById('btnLaser' + k), b = document.getElementById('btnLaser' + k + '2');
+    if (a && b) b.disabled = a.disabled;
+  });
+}
+
+function bwRefreshPrinterJobCard() {
+  if (typeof selectedEnder === 'undefined' || !selectedEnder || typeof enderRows !== 'function') return;
+  const card = document.getElementById('enderJobCard');
+  if (!card) return;
+  card.innerHTML = enderRows(selectedEnder).map(r => '<li><span>' + r[0] + '</span><span>' + r[1] + '</span></li>').join('');
+}
+
+function bwLookupMaterialPreset() {
   const mat = document.getElementById('matSelect');
   const op = document.getElementById('matOp');
+  if (!mat || !op || !window.BWProfiles) return null;
+  return BWProfiles.lookupPreset(mat.value, bwLaserProfile().wattageTier, op.value);
+}
+
+function bwShowMaterialPreset() {
   const out = document.getElementById('matPresetOut');
-  if (!mat || !op || !window.BWProfiles) return;
-  const laser = bwLaserProfile();
-  const preset = BWProfiles.lookupPreset(mat.value, laser.wattageTier, op.value);
-  if (!preset) { if (out) out.textContent = 'No preset for this combination.'; return; }
+  const preset = bwLookupMaterialPreset();
+  if (!preset) { if (out) out.textContent = 'No preset for this combination.'; return null; }
   if (out) {
     out.textContent = preset.power + '% power · ' + preset.speed + ' mm/min · ' + preset.passes + ' pass' + (preset.passes === 1 ? '' : 'es') +
       (preset.source === 'saved' ? ' (your saved preset)' : ' (library starting point)') +
-      '. Test on scrap first.';
+      '. Test on scrap first.' + (BW_MAT.applied ? ' Applied to the selected design.' : ' Designs keep their own settings until you apply this preset.');
   }
+  return preset;
+}
+
+function bwRefreshMaterialForLaser() {
+  bwShowMaterialPreset();
+  if (BW_MAT.applied) bwApplyMaterialPreset();
+}
+
+function bwApplyMaterialPreset() {
+  const preset = bwShowMaterialPreset();
+  if (!preset) return;
+  BW_MAT.applied = true;
   BW_MAT.power = preset.power;
   BW_MAT.speed = preset.speed;
   BW_MAT.passes = preset.passes || 1;
+  bwShowMaterialPreset();
   if (typeof selectedLaser !== 'undefined' && selectedLaser) {
     const bar = document.getElementById('laserSettings');
     if (bar) {
@@ -351,7 +393,7 @@ async function bwDownloadCleanPng() {
 function bwBindUi() {
   const laserSel = document.getElementById('laserProfileSelect');
   const printerSel = document.getElementById('printerProfileSelect');
-  if (laserSel) laserSel.onchange = () => { BWProfiles.setLaserId(laserSel.value); bwRenderLaserProfile(); bwApplyMaterialPreset(); bwRefreshPreparedLaser(); };
+  if (laserSel) laserSel.onchange = () => { BWProfiles.setLaserId(laserSel.value); bwRenderLaserProfile(); bwRefreshMaterialForLaser(); bwRefreshPreparedLaser(); };
   if (printerSel) printerSel.onchange = () => {
     BWProfiles.setPrinterId(printerSel.value);
     ['stlNozzle', 'stlBed'].forEach(id => { const el = document.getElementById(id); if (el) delete el.dataset.touched; });
@@ -372,6 +414,7 @@ function bwBindUi() {
       laserMode: document.getElementById('laserCustomMode').value
     });
     bwRenderLaserProfile();
+    bwRefreshMaterialForLaser();
     bwRefreshPreparedLaser();
     if (typeof bwToast === 'function') bwToast('Custom laser settings saved on this device.');
   };
@@ -388,7 +431,7 @@ function bwBindUi() {
     bwInvalidatePrintResults();
     if (typeof bwToast === 'function') bwToast('Custom printer settings saved on this device.');
   };
-  ['matSelect', 'matOp'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = bwApplyMaterialPreset; });
+  ['matSelect', 'matOp'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = bwRefreshMaterialForLaser; });
   ['bgTolerance', 'bgContrast', 'bgThreshold'].forEach(id => { const el = document.getElementById(id); if (el) el.oninput = () => bwRunCleanup(true); });
   ['traceThreshold', 'traceSmooth', 'traceOutline', 'traceWidth'].forEach(id => { const el = document.getElementById(id); if (el) el.oninput = bwRunTrace; });
   const inv = document.getElementById('traceInvert'); if (inv) inv.onchange = bwRunTrace;
@@ -409,7 +452,7 @@ async function bwInitUniversal() {
   bwBindUi();
   bwRenderLaserProfile();
   bwRenderPrinterProfile();
-  bwApplyMaterialPreset();
+  bwShowMaterialPreset();
   bwRefreshPreparedLaser();
 }
 
