@@ -18,6 +18,7 @@
   "shortcuts": [
     { "name": "Laser designs", "url": "/#laser", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
     { "name": "Slice STL or 3MF", "url": "/#ender", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Generators", "url": "/#generators", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
     { "name": "My files", "url": "/#files", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -15,6 +15,9 @@
 <script src="js/bw-testgrid.js"></script>
 <script src="js/bw-3mf.js"></script>
 <script src="js/bw-trace.js"></script>
+<script src="js/bw-mesh.js"></script>
+<script src="js/bw-qr.js"></script>
+<script src="js/bw-generators.js"></script>
 <script src="js/bw-app.js"></script>
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
@@ -54,6 +57,7 @@
     "SVG vector and photo raster engraving",
     "In-browser STL and 3MF slicer for common FDM printers",
     "Name keychain G-code generator",
+    "Parametric generators for keychains, QR plaques, tags, boxes, cookie cutters and lithophanes",
     "Autodesk Ember job cards",
     "Files stay on your device"
   ]
@@ -86,8 +90,8 @@
   button { width: 100%; padding: 16px; background: var(--ink); color: white; border: none; border-radius: 12px; font-size: 17px; font-weight: 600; margin-top: 8px; }
   button:active { opacity: 0.85; }
   .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
-  .mode-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-  .mode-tab { flex: 1; width: auto; margin-top: 0; padding: 12px 6px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .mode-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  .mode-tab { flex: 1; width: auto; margin-top: 0; padding: 12px 4px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-size: 13px; font-weight: 600; cursor: pointer; }
   .mode-tabs { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-top: -8px; }
   .hero .sub { margin-bottom: 8px; line-height: 1.45; }
   .free-pill { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 700; background: var(--brass); color: #fff; border-radius: 999px; padding: 2px 9px; margin-left: 6px; letter-spacing: 0; }
@@ -205,6 +209,23 @@
   .trace-preview canvas { width: 100%; background: #fff; border: 1px solid #e5e0d8; border-radius: 10px; }
   details.custom-box { margin-top: 10px; }
   details.custom-box summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+  .gen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gen-card .tap-hint { min-height: 3.2em; }
+  .gen-thumb { height: 92px; background: linear-gradient(160deg, #f3efe8, #e7dcc8); }
+  .gen-thumb-keychain { background: radial-gradient(circle at 22% 50%, #f3efe8 0 10px, transparent 11px), linear-gradient(160deg, #e8d3a6, #c9a15a); }
+  .gen-thumb-qr { background: repeating-linear-gradient(90deg, #1a1612 0 8px, #f7f4ef 8px 16px), #f7f4ef; }
+  .gen-thumb-tags { background: repeating-linear-gradient(#d7c4a3 0 18px, #f3efe8 18px 24px); }
+  .gen-thumb-box { background: linear-gradient(135deg, #c9a15a 0 48%, #8a6a32 48% 52%, #e8d3a6 52%); }
+  .gen-thumb-cookie { background: radial-gradient(circle at 50% 55%, #f3efe8 0 22px, #c97b7b 23px 34px, #f3efe8 35px); }
+  .gen-thumb-litho { background: linear-gradient(90deg, #2a241c, #c9a15a, #f7f4ef); }
+  .gen-preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .gen-preview-row canvas { width: 100%; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
+  .gen-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
+  .gen-check input { width: auto; }
+  @media (max-width: 520px) {
+    .gen-preview-row { grid-template-columns: 1fr; }
+    .mode-tab { font-size: 12px; padding: 11px 2px; }
+  }
 </style>
 </head>
 <body>
@@ -215,6 +236,7 @@
   <ul class="hero-points">
     <li><strong>Laser:</strong> 23 ready designs, plus your SVGs and photos, as GRBL G-code, SVG or DXF</li>
     <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
+    <li><strong>Generators:</strong> keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
     <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
   </ul>
 </header>
@@ -222,6 +244,7 @@
 <nav class="mode-tabs" aria-label="Sections">
   <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser</button>
   <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
+  <button type="button" class="mode-tab" id="generatorsMode" onclick="setMode('generators')" aria-pressed="false">Generators</button>
   <button type="button" class="mode-tab" id="filesMode" onclick="setModeFiles()" aria-pressed="false">My files</button>
 </nav>
 
@@ -467,6 +490,140 @@
 </div>
 
 
+
+<div id="generatorsSection" style="display:none;">
+  <div class="card" id="genGallery">
+    <label>Generators</label>
+    <p class="note">Pick a builder. Each one makes real geometry on this device: a watertight STL for My 3D Printer, and SVG/DXF for My Laser when the design can be cut or engraved. Nothing is uploaded.</p>
+    <div class="gen-grid photo-grid" id="genGrid"></div>
+  </div>
+  <div class="card" id="genWorkspace" style="display:none;">
+    <button type="button" class="btn-secondary" onclick="bwGenShowGallery()">All generators</button>
+    <h3 id="genWorkTitle" style="margin:12px 0 6px;"></h3>
+
+    <div class="gen-form" data-gen="keychain" style="display:none;">
+      <span class="small-label">Text</span>
+      <input type="text" id="genKcText" maxlength="16" value="MAKER">
+      <div class="row">
+        <div><span class="small-label">Shape</span><select id="genKcShape"><option value="pill">Pill</option><option value="rectangle">Rectangle</option><option value="tag">Tag</option></select></div>
+        <div><span class="small-label">Keyring hole (mm)</span><input type="number" id="genKcHole" min="2.5" max="12" step="0.1" value="5"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Width (mm)</span><input type="number" id="genKcW" min="28" max="160" value="60"></div>
+        <div><span class="small-label">Height (mm)</span><input type="number" id="genKcH" min="14" max="80" value="22"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Base height (mm)</span><input type="number" id="genKcBase" min="1.2" max="6" step="0.1" value="2.4"></div>
+        <div><span class="small-label">Raised text (mm)</span><input type="number" id="genKcTextH" min="0.4" max="2.4" step="0.1" value="0.8"></div>
+      </div>
+    </div>
+
+    <div class="gen-form" data-gen="qr" style="display:none;">
+      <span class="small-label">QR contents</span>
+      <select id="genQrMode"><option value="url">URL</option><option value="text">Plain text</option><option value="wifi">Wi-Fi login</option></select>
+      <div data-qr="url"><span class="small-label">URL</span>
+      <input type="text" id="genQrUrl" value="https://bedwright.vercel.app"></div>
+      <div data-qr="text"><span class="small-label">Plain text</span>
+      <input type="text" id="genQrText" value="Bedwright"></div>
+      <div data-qr="wifi"><div class="row">
+        <div><span class="small-label">Wi-Fi name</span><input type="text" id="genQrSsid" value="Workshop"></div>
+        <div><span class="small-label">Password</span><input type="text" id="genQrPass" value=""></div>
+      </div>
+      <span class="small-label">Wi-Fi security</span>
+      <select id="genQrAuth"><option value="WPA">WPA/WPA2</option><option value="WEP">WEP</option><option value="nopass">Open</option></select></div>
+      <span class="small-label">Module size (mm)</span>
+      <input type="number" id="genQrMod" min="0.8" max="4" step="0.1" value="1.6">
+      <label class="gen-check"><input type="checkbox" id="genQrHoles"> Corner mounting holes</label>
+      <label class="gen-check"><input type="checkbox" id="genQrStand"> Add a desk stand</label>
+    </div>
+
+    <div class="gen-form" data-gen="tags" style="display:none;">
+      <span class="small-label">Labels, one per line</span>
+      <textarea id="genTagLabels" rows="4">Router
+Printer
+Monitor</textarea>
+      <div class="row">
+        <div><span class="small-label">Tag style</span><select id="genTagStyle"><option value="ziptie">Zip-tie slot</option><option value="clip">Snap clip</option></select></div>
+        <div><span class="small-label">Thickness (mm)</span><input type="number" id="genTagT" min="1.2" max="4" step="0.1" value="2"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Tag width (mm)</span><input type="number" id="genTagW" min="24" max="80" value="42"></div>
+        <div><span class="small-label">Tag height (mm)</span><input type="number" id="genTagH" min="10" max="36" value="16"></div>
+      </div>
+    </div>
+
+    <div class="gen-form" data-gen="box" style="display:none;">
+      <div class="row">
+        <div><span class="small-label">Width (mm)</span><input type="number" id="genBoxW" min="30" max="220" value="80"></div>
+        <div><span class="small-label">Depth (mm)</span><input type="number" id="genBoxD" min="30" max="220" value="60"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Height (mm)</span><input type="number" id="genBoxH" min="16" max="160" value="40"></div>
+        <div><span class="small-label">Wall (mm)</span><input type="number" id="genBoxWall" min="1.2" max="6" step="0.1" value="2"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Divider rows</span><input type="number" id="genBoxRows" min="0" max="6" value="1"></div>
+        <div><span class="small-label">Divider columns</span><input type="number" id="genBoxCols" min="0" max="6" value="2"></div>
+      </div>
+      <span class="small-label">Laser material thickness (mm)</span>
+      <input type="number" id="genBoxMat" min="1.5" max="8" step="0.1" value="3">
+      <label class="gen-check"><input type="checkbox" id="genBoxLid" checked> Fitted lid</label>
+    </div>
+
+    <div class="gen-form" data-gen="cookie" style="display:none;">
+      <span class="small-label">Shape</span>
+      <select id="genCkShape">
+        <option value="heart">Heart</option><option value="star">Star</option><option value="paw">Paw</option>
+        <option value="bone">Bone</option><option value="tree">Tree</option><option value="circle">Circle</option><option value="hexagon">Hexagon</option>
+      </select>
+      <div class="row">
+        <div><span class="small-label">Size (mm)</span><input type="number" id="genCkSize" min="24" max="140" value="55"></div>
+        <div><span class="small-label">Height (mm)</span><input type="number" id="genCkH" min="8" max="24" value="14"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Blade (mm)</span><input type="number" id="genCkBlade" min="0.6" max="1.6" step="0.1" value="0.9"></div>
+        <div><span class="small-label">Comfort rim (mm)</span><input type="number" id="genCkRim" min="4" max="16" step="0.5" value="8"></div>
+      </div>
+      <span class="small-label">Or upload a silhouette</span>
+      <input type="file" id="genCkFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwGenOnCookieFile(event)">
+      <button type="button" class="btn-secondary" onclick="bwGenClearCookieImage()">Use the built-in shape</button>
+    </div>
+
+    <div class="gen-form" data-gen="litho" style="display:none;">
+      <span class="small-label">Photo</span>
+      <input type="file" id="genLiFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwGenOnLithoFile(event)">
+      <button type="button" class="btn-secondary" onclick="bwGenUseSamplePhoto()">Use sample photo</button>
+      <div class="row">
+        <div><span class="small-label">Style</span><select id="genLiStyle"><option value="flat">Flat</option><option value="curved">Curved</option><option value="framed">Framed</option></select></div>
+        <div><span class="small-label">Width (mm)</span><input type="number" id="genLiW" min="30" max="180" value="80"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Min thickness (mm)</span><input type="number" id="genLiMin" min="0.4" max="2" step="0.1" value="0.8"></div>
+        <div><span class="small-label">Max thickness (mm)</span><input type="number" id="genLiMax" min="1.2" max="6" step="0.1" value="3.2"></div>
+      </div>
+      <span class="small-label">Detail</span>
+      <input type="range" id="genLiDetail" min="48" max="180" value="120">
+      <label class="gen-check"><input type="checkbox" id="genLiInv"> Invert</label>
+    </div>
+
+    <div class="gen-preview-row">
+      <canvas id="genPreview2d" width="320" height="240"></canvas>
+      <canvas id="genPreview3d" width="320" height="240"></canvas>
+    </div>
+    <div class="stl-dims" id="genDims"></div>
+    <div class="onetap-status" id="genStatus" role="status" aria-live="polite"></div>
+    <div class="btn-row">
+      <button type="button" onclick="bwGenDownload('stl')">Download .stl</button>
+      <button type="button" class="btn-secondary" onclick="bwGenSendSlicer()">Send to slicer</button>
+    </div>
+    <div class="btn-row" id="genLaserActions">
+      <button type="button" class="btn-secondary" onclick="bwGenDownload('svg')">Download .svg</button>
+      <button type="button" class="btn-secondary" onclick="bwGenDownload('dxf')">Download .dxf</button>
+    </div>
+    <button type="button" onclick="bwGenSendLaser()" id="genSendLaserBtn">Send to laser workspace</button>
+    <p class="note">Send to slicer opens My files with this STL on My 3D Printer. Send to laser workspace opens the same SVG in the laser importer, sized to My Laser.</p>
+  </div>
+</div>
 
 <div id="filesSection" style="display:none;">
   <div class="card">
@@ -739,7 +896,7 @@ let selectedPrint = null;
 let currentLaserCat = "All";
 
 function bwSyncTabs(m) {
-  [['laser','laserMode'],['print','printMode'],['files','filesMode']].forEach(([k, id]) => {
+  [['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (!el) return;
     el.className = 'mode-tab' + (m === k ? ' active' : '');
     el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
@@ -752,8 +909,11 @@ function bwSyncTabs(m) {
   if (location.hash !== h && history.replaceState) history.replaceState(null, '', h);
 }
 function setMode(m) {
+  if (m === 'generators' && typeof setModeGenerators === 'function') { setModeGenerators(); return; }
   document.getElementById('laserSection').style.display = m==='laser' ? 'block' : 'none';
   document.getElementById('printSection').style.display = m==='print' ? 'block' : 'none';
+  const gen = document.getElementById('generatorsSection');
+  if (gen) gen.style.display = 'none';
   bwSyncTabs(m);
 }
 // Small status message instead of blocking alert() popups (alerts can interrupt downloads on phones).
@@ -2403,6 +2563,8 @@ let mfLaserSelection = null; // {name, gcode}
 function setModeFiles() {
   document.getElementById('laserSection').style.display = 'none';
   document.getElementById('printSection').style.display = 'none';
+  const gen = document.getElementById('generatorsSection');
+  if (gen) gen.style.display = 'none';
   document.getElementById('filesSection').style.display = 'block';
   bwSyncTabs('files');
   renderMyFiles();
@@ -2412,6 +2574,8 @@ setMode = function(m) {
   if (m === 'files') { setModeFiles(); return; }
   _setMode(m);
   document.getElementById('filesSection').style.display = 'none';
+  const gen = document.getElementById('generatorsSection');
+  if (gen && m !== 'generators') gen.style.display = 'none';
 };
 
 function mfKindOf(file, machine) {
@@ -2700,16 +2864,18 @@ renderPrintPhotos();
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script src="one-tap.js"></script>
+<script src="js/bw-generators-ui.js"></script>
 <script>
 // Open the tab named in the link (#laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.
 function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
   if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
-  let m = ['laser', 'print', 'files'].includes(h) ? h : null;
+  let m = ['laser', 'print', 'files', 'generators'].includes(h) ? h : null;
   if (!m && !useStored) return false;
   if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
   if (m === 'files') setModeFiles();
+  else if (m === 'generators') setMode('generators');
   else if (m === 'print') {
     let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
     if (pr === 'ender' || pr === 'ember') setPrinter(pr);
