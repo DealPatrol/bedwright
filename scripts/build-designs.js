@@ -44,9 +44,26 @@ function tokens(name, tags) {
   (tags || []).forEach(t => { const s = String(t).toLowerCase().trim().replace(/\s+/g, '-'); if (s) { out.add(s); s.split('-').forEach(x => out.add(x)); } });
   return out;
 }
+// Words that mean different things in different sets (a computer mouse, a seal stamp, a cricket bat).
+const AMBIGUOUS = new Set(['mouse', 'bat', 'seal', 'bug', 'crane', 'bolt', 'mole', 'cricket', 'ram', 'jack', 'pen', 'spring', 'trunk', 'chip', 'fan', 'mint']);
+// Two-word names that override their single words.
+const PHRASES = {
+  'baseball-bat': 'sports', 'cricket-bat': 'sports', 'bug-net': 'sports', 'butterfly-knife': 'weapons', 'bat-leth': 'weapons',
+  'computer-mouse': 'tech', 'bug-droid': 'tech', 'fish-cooked': 'food', 'fried-fish': 'food', 'canned-fish': 'food', 'chicken-oven': 'food',
+  'fried-shrimp': 'food', 'fish-cake': 'food', 'dog-house': 'animals', 'bird-house': 'animals', 'animal-hide': 'animals', 'seal-check': 'symbols',
+  'seal-percent': 'money', 'seal-question': 'symbols', 'seal-warning': 'symbols', 'bunny-slippers': 'clothing', 'pig-money': 'money', 'horse-toy': 'games'
+};
 function categorize(name, tags, fallback, nameOnly) {
   const nt = tokens(name, []);
-  for (let i = 0; i < KW.length; i++) for (const t of nt) if (KW[i].has(t)) return i;
+  for (const t of nt) if (t.includes('-') && PHRASES[t] && CAT_IDX[PHRASES[t]] != null) return CAT_IDX[PHRASES[t]];
+  const hits = [];
+  for (let i = 0; i < KW.length; i++) for (const t of nt) if (KW[i].has(t)) hits.push([i, t]);
+  if (hits.length) {
+    const firm = hits.find(h => !AMBIGUOUS.has(h[1]));
+    if (firm) return firm[0];
+    if (fallback != null && CAT_IDX[fallback] != null) return CAT_IDX[fallback];
+    return hits[0][0];
+  }
   if (fallback != null && CAT_IDX[fallback] != null && nameOnly) return CAT_IDX[fallback];
   const tt = tokens(name, tags);
   for (let i = 0; i < KW.length; i++) for (const t of tt) if (KW[i].has(t)) return i;
@@ -121,7 +138,8 @@ function addItem(src, slug, name, cat, svg, author, tags) {
       svg = svg.replace('<path d="M0 0h512v512H0z"/>', '').replace(/fill="#[0-9a-fA-F]{3,6}"/g, 'fill="#000"');
       svg = minify(svg);
       if (!/<path/.test(svg)) return;
-      const cat = categorize(slug, [], 'fantasy');
+      const c0 = categorize(slug, [], null);
+      const cat = c0 == null ? CAT_IDX.fantasy : c0;
       addItem('g', slug, title(slug), cat, svg, ai, []);
     });
   });
@@ -269,8 +287,10 @@ CATEGORIES.forEach((c, ci) => {
   const list = items.filter(it => it[2] === ci);
   if (!list.length) return;
   // Mix sources so the page does not open on one style only.
-  const bySrc = SOURCES.map((s, si) => list.filter(it => it[3] === si));
-  const mixed = [];
+  const feat = list.filter(it => featured.includes(it[0]));
+  const rest = list.filter(it => !featured.includes(it[0]));
+  const bySrc = SOURCES.map((s, si) => rest.filter(it => it[3] === si));
+  const mixed = feat.slice(0, PAGE_LIMIT);
   for (let i = 0; mixed.length < Math.min(PAGE_LIMIT, list.length); i++) bySrc.forEach(arr => { if (arr[i] && mixed.length < PAGE_LIMIT) mixed.push(arr[i]); });
   const p = '/designs/' + c.slug + '/';
   const grid = mixed.map(it => `<a href="/#design/${it[0]}"><img src="/designs/${it[0][0]}/${it[0].slice(2)}.svg" alt="${esc(it[1])} laser engraving and 3D print design" width="64" height="64" loading="lazy">${esc(it[1])}</a>`).join('\n');
