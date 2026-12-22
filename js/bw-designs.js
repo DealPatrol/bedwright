@@ -251,7 +251,7 @@ async function bwDzToLaser() {
     if (modeEl) modeEl.value = bwDzStyleOf(it) === 'line' ? 'line' : 'fill';
     if (typeof mfRebuild === 'function') mfRebuild();
     document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (typeof bwToast === 'function') bwToast('Loaded "' + it[1] + '". Set the size and power, then make the G-code.');
+    if (typeof bwToast === 'function') bwToast('"' + it[1] + '" is ready as laser G-code. Check the size and power for your material, then save or download it.');
   } catch (e) { bwDzStatus(e.message || String(e), true); }
 }
 
@@ -299,6 +299,12 @@ function bwDzShow() {
 function bwDzRoute(h) {
   return bwDzShow().then(ix => {
     if (!ix) return;
+    if (h !== 'designs') {
+      // A link to one category or design starts from a clean view, so the design is in the grid.
+      BW_DZ.query = ''; BW_DZ.style = 'all';
+      const box = document.getElementById('dzSearch');
+      if (box) box.value = '';
+    }
     if (h.indexOf('design/') === 0) {
       const id = h.slice(7);
       const it = ix.items.find(x => x[0] === id);
