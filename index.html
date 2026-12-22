@@ -652,7 +652,9 @@ Monitor</textarea>
     </div>
 
     <div class="gen-form" data-gen="cookie" style="display:none;">
-      <span class="small-label">Shape</span>
+      <div class="dz-picked" id="genCkPicked" style="display:none;"><span>Using library design:</span> <b id="genCkName"></b> (outer outline)</div>
+      <button type="button" class="btn-secondary" onclick="setMode('designs')">Pick a design from the library</button>
+      <span class="small-label">Built-in shape</span>
       <select id="genCkShape">
         <option value="heart">Heart</option><option value="star">Star</option><option value="paw">Paw</option>
         <option value="bone">Bone</option><option value="tree">Tree</option><option value="circle">Circle</option><option value="hexagon">Hexagon</option>

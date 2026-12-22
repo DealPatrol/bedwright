@@ -405,7 +405,9 @@ async function bwGenOnCookieFile(ev) {
   const file = ev.target.files && ev.target.files[0];
   ev.target.value = '';
   if (!file) return;
-  BW_GEN.cookieImage = BW_GEN.cookieImage || {};
+  BW_GEN.cookieImage = {};
+  const ck = document.getElementById('genCkPicked');
+  if (ck) ck.style.display = 'none';
   try { await bwGenReadImage(file, BW_GEN.cookieImage); bwGenRebuild(); }
   catch (e) { bwGenSetStatus(e.message, 'err'); }
 }
@@ -415,6 +417,8 @@ function bwGenUseSamplePhoto() {
 }
 function bwGenClearCookieImage() {
   BW_GEN.cookieImage = null;
+  const ck = document.getElementById('genCkPicked');
+  if (ck) ck.style.display = 'none';
   bwGenRebuild();
 }
 

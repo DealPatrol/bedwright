@@ -59,7 +59,8 @@ function bwDzFilter() {
   if (!ix) return [];
   const catIdx = BW_DZ.cat === 'all' ? -1 : ix.cats.findIndex(c => c.slug === BW_DZ.cat);
   const words = BW_DZ.query.toLowerCase().split(/\s+/).filter(Boolean);
-  let base = (catIdx < 0 && !words.length) ? BW_DZ.featured : ix.items;
+  // Without a search, show popular designs first and mix the art sets, in every category.
+  let base = !words.length ? BW_DZ.featured : ix.items;
   let list = base.filter(it => (catIdx < 0 || it[2] === catIdx) && (BW_DZ.style === 'all' || bwDzStyleOf(it) === BW_DZ.style));
   if (words.length) {
     const scored = [];
@@ -261,8 +262,11 @@ async function bwDzToGenerator(genId) {
   try {
     const text = await bwDzText(it);
     const img = await bwDzGray(text, 400);
-    if (genId === 'cookie') BW_GEN.cookieImage = img;
-    else { BW_GEN.badgeImage = img; BW_GEN.badgeName = it[1]; }
+    if (genId === 'cookie') {
+      BW_GEN.cookieImage = img;
+      const ck = document.getElementById('genCkPicked');
+      if (ck) { ck.style.display = 'block'; document.getElementById('genCkName').textContent = it[1]; }
+    } else { BW_GEN.badgeImage = img; BW_GEN.badgeName = it[1]; }
     const nm = document.getElementById('genBdName');
     if (nm && genId === 'badge') nm.textContent = it[1];
     setMode('generators');
