@@ -442,6 +442,79 @@ async function main() {
     assert.ok(html.includes('Send to slicer'));
   });
 
+  await test('design library index is complete and every file exists', () => {
+    const ix = loadJson('designs/index.json');
+    assert.ok(ix.items.length >= 10000, 'expected 10,000+ designs, got ' + ix.items.length);
+    const allowed = new Set(['MIT', 'CC BY 3.0', 'CC0']);
+    ix.sources.forEach(s => assert.ok(allowed.has(s.license), 'licence not allowed: ' + s.license));
+    ix.authors.forEach(a => assert.ok(allowed.has(a.license), 'author licence not allowed: ' + a.license));
+    const ids = new Set();
+    ix.items.forEach(it => {
+      assert.ok(!ids.has(it[0]), 'duplicate id ' + it[0]); ids.add(it[0]);
+      assert.ok(ix.cats[it[2]], 'bad category for ' + it[0]);
+      assert.ok(ix.sources[it[3]], 'bad source for ' + it[0]);
+      if (ix.sources[it[3]].attribution) assert.ok(it[4] >= 0 && ix.authors[it[4]], 'missing artist for ' + it[0]);
+      assert.ok(!/^.-(brand|logo)-|-logo$/.test(it[0]), 'brand logo in library: ' + it[0]);
+    });
+    const sample = ix.items.filter((_, i) => i % 97 === 0);
+    sample.forEach(it => {
+      const f = path.join(root, 'designs', it[0][0], it[0].slice(2) + '.svg');
+      assert.ok(fs.existsSync(f), 'missing file ' + f);
+      const svg = fs.readFileSync(f, 'utf8');
+      assert.ok(/^<svg[\s>]/.test(svg), 'not an svg: ' + f);
+      assert.ok(!svg.includes('M0 0h512v512H0z'), 'background square left in ' + f);
+      assert.ok(!/currentColor|#fff"/.test(svg), 'colour not normalised in ' + f);
+    });
+    const counted = ix.cats.reduce((n, c) => n + c.count, 0);
+    assert.strictEqual(counted, ix.items.length);
+  });
+
+  await test('design category pages, credits and sitemap are built', () => {
+    const ix = loadJson('designs/index.json');
+    const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
+    ix.cats.filter(c => c.count).forEach(c => {
+      const f = path.join(root, 'designs', c.slug, 'index.html');
+      assert.ok(fs.existsSync(f), 'missing page ' + c.slug);
+      const html = fs.readFileSync(f, 'utf8');
+      assert.ok(html.includes('<link rel="canonical" href="https://bedwright.vercel.app/designs/' + c.slug + '/">'));
+      assert.ok(html.includes('application/ld+json'));
+      assert.ok(sitemap.includes('/designs/' + c.slug + '/'), 'sitemap misses ' + c.slug);
+    });
+    const credits = fs.readFileSync(path.join(root, 'designs/credits/index.html'), 'utf8');
+    assert.ok(credits.includes('CC BY 3.0') && credits.includes('Lorc') && credits.includes('Delapouite'));
+  });
+
+  await test('design badge generator raises a traced design with holes on a base', () => {
+    const w = 120, h = 120;
+    const gray = new Float32Array(w * h).fill(255);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const r = Math.hypot(x - 60, y - 60);
+      if (r < 45 && r > 20) gray[y * w + x] = 0; // ring: one solid with one hole
+      if (r < 8) gray[y * w + x] = 0;           // island inside the hole
+    }
+    const groups = generators.silhouetteGroups(gray, w, h, 100);
+    assert.strictEqual(groups.length, 2, 'ring and island should be two solids');
+    assert.ok(groups.some(g => g.holes.length === 1), 'ring should keep its hole');
+    const ctx = { bedX: 220, bedY: 220 };
+    const round = generators.build('badge', { silhouette: { gray, w, h }, badgeShape: 'circle', badgeSize: 50, badgeBase: 2.4, badgeRaise: 1.2, badgeHole: true }, ctx);
+    assert.ok(round.triCount > 100);
+    assert.ok(Math.abs(round.bounds.h - 3.6) < 0.01, 'height should be base + raised');
+    assert.ok(round.bounds.w <= 50.01 && round.bounds.d <= 50.01);
+    assert.ok(round.svg.includes('<svg') && round.paths.some(p => p.layer === 'cut'));
+    const cut = generators.build('badge', { silhouette: { gray, w, h }, badgeShape: 'cutout', badgeSize: 40 }, ctx);
+    assert.ok(cut.bounds.w <= 40.01 && cut.bounds.minZ >= -0.01);
+    const plain = generators.build('badge', { badgeShape: 'square', badgeSize: 40 }, ctx);
+    assert.ok(plain.triCount > 50);
+  });
+
+  await test('designs tab is in the main UI and routes deep links', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="designsMode"') && html.includes('id="designsSection"'));
+    assert.ok(html.includes('js/bw-designs.js'));
+    assert.ok(html.includes("bwDzRoute(h)"));
+    assert.ok(html.includes('data-gen="badge"'));
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 

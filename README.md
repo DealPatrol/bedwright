@@ -2,6 +2,13 @@
 
 Phone-friendly workshop tool for common lasers and 3D printers. Free, no sign-up, files stay on the device.
 
+## Design library
+- **Designs** tab with 10,000+ free SVG designs in 28 categories (US states, animals, holidays, food, sports, fantasy and more), with search, a Solid / Line art filter and deep links (`/#designs/animals`, `/#design/<id>`).
+- Each design can go straight to the laser workspace, the **Design to 3D Badge** generator (raised badge, magnet or cut-out), the cookie cutter + stencil generator, or download as SVG.
+- Static category pages for search engines at `/designs/<category>/`, plus `/designs/credits/`.
+- Sources, all from GitHub with licences that allow commercial use: game-icons/icons (CC BY 3.0, a few artists CC0; credit the artist when selling items), phosphor-icons/core, tabler/tabler-icons, microsoft/fluentui-emoji (High Contrast set) and coryetzkorn/state-svg-defs (all MIT). Brand logos and UI-only icons are left out.
+- Rebuild: clone those repos, then `node scripts/build-designs.js --game-icons DIR --phosphor DIR --tabler DIR --fluent DIR --states DIR`. It rewrites `designs/` and `sitemap.xml`.
+
 ## Laser
 - **My Laser** picker with JSON profiles for Acmer S1 / P1 / P2, Ortur Laser Master, Atomstack, Sculpfun, Longer Ray5, xTool D1 / D1 Pro, Creality Falcon, Generic GRBL / grblHAL / FluidNC, and CO2 / Ruida export-only.
 - Custom work area, wattage, S-max and M3/M4, saved in localStorage.
@@ -29,6 +36,6 @@ node tests/run.js
 ## Install, offline and sharing
 - Add to home screen via `manifest.webmanifest`.
 - Offline: `sw.js` caches the app after the first visit (network first).
-- Deep links: `/#laser`, `/#print`, `/#generators`, `/#ender`, `/#ember`, `/#files`.
+- Deep links: `/#designs`, `/#laser`, `/#print`, `/#generators`, `/#ender`, `/#ember`, `/#files`.
 
 Always test on scrap. Wear laser safety gear. Follow printer safety rules.

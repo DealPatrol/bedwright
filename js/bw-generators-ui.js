@@ -11,6 +11,8 @@ const BW_GEN = {
   lastY: 0,
   image: null,
   cookieImage: null,
+  badgeImage: null,
+  badgeName: '',
   font: null
 };
 
@@ -76,6 +78,12 @@ function bwGenParams() {
     cutterShape: bwGenVal('genCkShape', 'heart'), cutterSize: bwGenNum('genCkSize', 55),
     cutterH: bwGenNum('genCkH', 14), bladeT: bwGenNum('genCkBlade', 0.9), rimW: bwGenNum('genCkRim', 8),
     silhouette: BW_GEN.cookieImage
+  };
+  if (id === 'badge') return {
+    badgeShape: bwGenVal('genBdShape', 'circle'), badgeSize: bwGenNum('genBdSize', 50),
+    badgeBase: bwGenNum('genBdBase', 2.4), badgeRaise: bwGenNum('genBdRaise', 1.2),
+    badgeHole: bwGenVal('genBdHole', true) && bwGenVal('genBdShape', 'circle') !== 'cutout',
+    silhouette: BW_GEN.badgeImage
   };
   if (id === 'litho') return {
     lithoW: bwGenNum('genLiW', 80), minT: bwGenNum('genLiMin', 0.8), maxT: bwGenNum('genLiMax', 3.2),
@@ -397,7 +405,9 @@ async function bwGenOnCookieFile(ev) {
   const file = ev.target.files && ev.target.files[0];
   ev.target.value = '';
   if (!file) return;
-  BW_GEN.cookieImage = BW_GEN.cookieImage || {};
+  BW_GEN.cookieImage = {};
+  const ck = document.getElementById('genCkPicked');
+  if (ck) ck.style.display = 'none';
   try { await bwGenReadImage(file, BW_GEN.cookieImage); bwGenRebuild(); }
   catch (e) { bwGenSetStatus(e.message, 'err'); }
 }
@@ -407,6 +417,8 @@ function bwGenUseSamplePhoto() {
 }
 function bwGenClearCookieImage() {
   BW_GEN.cookieImage = null;
+  const ck = document.getElementById('genCkPicked');
+  if (ck) ck.style.display = 'none';
   bwGenRebuild();
 }
 

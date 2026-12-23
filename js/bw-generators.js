@@ -445,6 +445,87 @@
     return finish(mesh, 'cookie-cutter', { paths, svg: pack.svg, dxf: pack.dxf, outline: inner, laser: true, print: true });
   }
 
+  // All traced contours of a silhouette, nested by depth: even depth = solid, odd = hole.
+  function silhouetteGroups(gray, w, h, widthMm) {
+    if (!Trace) throw new Error('Auto-trace is not available.');
+    const traced = Trace.traceBitmap(gray, w, h, { threshold: 140, smoothing: 1, outline: true, pxPerMm: w / widthMm, invert: false });
+    const rings = traced.paths.map(p => MeshLib.simplify(p.pts, 0.12)).filter(r => r.length >= 3)
+      .map(pts => ({ pts, area: Math.abs(MeshLib.signedArea(pts)) })).filter(r => r.area > 0.25)
+      .sort((a, b) => b.area - a.area);
+    if (!rings.length) throw new Error('No shape found in that design. Try a bolder design.');
+    rings.forEach((r, i) => {
+      r.parent = -1;
+      for (let j = i - 1; j >= 0; j--) if (MeshLib.pointInPoly(r.pts[0], rings[j].pts)) { r.parent = j; break; }
+    });
+    rings.forEach(r => { let d = 0, q = r; while (q.parent >= 0) { d++; q = rings[q.parent]; } r.depth = d; });
+    const groups = [];
+    rings.forEach((r, i) => { if (r.depth % 2 === 0) groups.push({ idx: i, outer: MeshLib.ccw(r.pts), holes: [] }); });
+    rings.forEach(r => { if (r.depth % 2 === 1) { const g = groups.find(gg => gg.idx === r.parent); if (g) g.holes.push(MeshLib.cw(r.pts)); } });
+    return groups;
+  }
+
+  function buildBadge(p, ctx) {
+    const shape = p.badgeShape || 'circle';
+    const size = clamp(num(p.badgeSize, 50), 20, 160);
+    const baseH = clamp(num(p.badgeBase, 2.4), 1, 6);
+    const raiseH = clamp(num(p.badgeRaise, 1.2), 0.4, 6);
+    const hole = !!p.badgeHole;
+    const holeR = clamp(num(p.badgeHoleD, 4.5), 2.5, 10) / 2;
+    const margin = 2.5;
+    // Design box: the space the design may fill on the base.
+    let boxW, boxH, cy = 0;
+    if (shape === 'cutout') { boxW = size; boxH = size; }
+    else if (shape === 'square') { boxW = size - margin * 2; boxH = size - margin * 2 - (hole ? holeR * 2 + margin : 0); cy = hole ? -(holeR * 2 + margin) / 2 : 0; }
+    else { const r = size / 2 - margin; boxW = r * 1.38; boxH = r * 1.38 - (hole ? holeR * 2 + 1.5 : 0); cy = hole ? -(holeR + 0.75) : 0; }
+    let groups;
+    if (p.silhouette && p.silhouette.gray) groups = silhouetteGroups(p.silhouette.gray, p.silhouette.w, p.silhouette.h, 100);
+    else groups = [{ outer: MeshLib.ccw(builtinSilhouette('heart', 100)), holes: [] }];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    groups.forEach(g => g.outer.forEach(q => { minX = Math.min(minX, q[0]); minY = Math.min(minY, q[1]); maxX = Math.max(maxX, q[0]); maxY = Math.max(maxY, q[1]); }));
+    const dw = maxX - minX || 1, dh = maxY - minY || 1;
+    let sc = Math.min(boxW / dw, boxH / dh);
+    const R = size / 2;
+    const place = (pts, k) => pts.map(q => [(q[0] - (minX + maxX) / 2) * k, (q[1] - (minY + maxY) / 2) * k + cy]);
+    if (shape === 'circle') {
+      // Shrink until every point sits inside the rim (and below the keyring hole).
+      for (let i = 0; i < 40; i++) {
+        let ok = true;
+        groups.forEach(g => g.outer.forEach(q => {
+          const x = (q[0] - (minX + maxX) / 2) * sc, y = (q[1] - (minY + maxY) / 2) * sc + cy;
+          if (Math.hypot(x, y) > R - margin) ok = false;
+          if (hole && y > R - margin - holeR * 2 - 1.2) ok = false;
+        }));
+        if (ok) break;
+        sc *= 0.96;
+      }
+    }
+    const placed = groups.map(g => ({ outer: place(g.outer, sc), holes: g.holes.map(h => place(h, sc)) }));
+    const mesh = new MeshLib.Mesh();
+    const paths = [];
+    let sheetW, sheetH, ox, oy;
+    if (shape === 'cutout') {
+      placed.forEach(g => {
+        MeshLib.extrude(mesh, g.outer, g.holes, 0, baseH + raiseH);
+        paths.push({ pts: g.outer, closed: true, layer: 'cut' });
+        g.holes.forEach(h => paths.push({ pts: h, closed: true, layer: 'cut' }));
+      });
+      ox = dw * sc / 2 + 2; oy = dh * sc / 2 + 2; sheetW = dw * sc + 4; sheetH = dh * sc + 4;
+    } else {
+      const base = shape === 'square' ? MeshLib.roundedRect(-R, -R, size, size, Math.min(6, size / 8), 6) : MeshLib.circle(0, 0, R, 96);
+      const holes = hole ? [MeshLib.cw(MeshLib.circle(0, R - margin - holeR, holeR, 32))] : [];
+      MeshLib.extrude(mesh, MeshLib.ccw(base), holes, 0, baseH);
+      placed.forEach(g => MeshLib.extrude(mesh, g.outer, g.holes, baseH, baseH + raiseH));
+      paths.push({ pts: base, closed: true, layer: 'cut' });
+      holes.forEach(h => paths.push({ pts: h, closed: true, layer: 'cut' }));
+      placed.forEach(g => { paths.push({ pts: g.outer, closed: true, layer: 'engrave-fill' }); g.holes.forEach(h => paths.push({ pts: h, closed: true, layer: 'engrave-fill' })); });
+      ox = R + 2; oy = R + 2; sheetW = size + 4; sheetH = size + 4;
+    }
+    mesh.translate(ox, oy, 0);
+    const moved = paths.map(q => ({ pts: MeshLib.movePts(q.pts, ox, oy), closed: true, layer: q.layer }));
+    const pack = exportPack(moved, 'design-badge', sheetW, sheetH);
+    return finish(mesh, 'design-badge', { paths: moved, svg: pack.svg, dxf: pack.dxf, laser: true, print: true, sheetW, sheetH });
+  }
+
   function sampleGray(w, h) {
     w = w || 96; h = h || 96;
     const gray = new Float32Array(w * h);
@@ -543,6 +624,7 @@
     { id: 'tags', name: 'Cable & Bin Tag Generator', badge: '3D + Laser', desc: 'Batch labels with zip-tie slots or snap clips, laid out on your printer or laser bed.', print: true, laser: true },
     { id: 'box', name: 'Custom Box & Organizer Builder', badge: '3D + Laser', desc: 'Parametric box with optional dividers and lid, plus finger-joint laser panels that match material thickness.', print: true, laser: true },
     { id: 'cookie', name: 'Cookie Cutter & Stencil Maker', badge: '3D + Laser', desc: 'Built-in shapes or a traced silhouette become a comfort-rim cutter and a matching laser stencil.', print: true, laser: true },
+    { id: 'badge', name: 'Design to 3D Badge', badge: '3D + Laser', desc: 'Any library design becomes a raised badge, magnet or keychain on a round or square base, or a stand-alone cut-out.', print: true, laser: true },
     { id: 'litho', name: 'Photo to 3D Lithophane', badge: '3D Print', desc: 'Turn a photo into a flat, curved or framed lithophane mesh with live 3D preview.', print: true, laser: false }
   ];
 
@@ -554,11 +636,12 @@
     if (id === 'box') return buildBox(params || {}, ctx);
     if (id === 'cookie') return buildCookie(params || {}, ctx);
     if (id === 'litho') return buildLithophane(params || {}, ctx);
+    if (id === 'badge') return buildBadge(params || {}, ctx);
     throw new Error('Unknown generator: ' + id);
   }
 
   const api = {
-    CATALOG, build, flattenFontPath, placeText, sampleGray, builtinSilhouette,
+    CATALOG, build, silhouetteGroups, flattenFontPath, placeText, sampleGray, builtinSilhouette,
     qrPayload, layoutItems, fingerPanel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

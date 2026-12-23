@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bedwright — Free Laser &amp; 3D Printer G-code Maker for Your Phone</title>
-<meta name="description" content="Free phone-friendly workshop tool. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<title>Bedwright — 10,000+ Free Laser &amp; 3D Print Designs, G-code on Your Phone</title>
+<meta name="description" content="Free phone-friendly workshop tool with 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1a1612">
@@ -30,14 +30,14 @@
 <meta property="og:site_name" content="Bedwright">
 <meta property="og:url" content="https://bedwright.vercel.app/">
 <meta property="og:title" content="Bedwright — Free laser &amp; 3D printer G-code maker for your phone">
-<meta property="og:description" content="Pick a design or import your own SVG, photo, STL or 3MF. Get ready-to-run files for common lasers and 3D printers. Free, no sign-up, runs on your phone.">
+<meta property="og:description" content="Pick one of 10,000+ free designs or import your own SVG, photo, STL or 3MF. Get ready-to-run files for common lasers and 3D printers. Free, no sign-up, runs on your phone.">
 <meta property="og:image" content="https://bedwright.vercel.app/img/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Bedwright: laser and 3D print G-code from your phone">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Bedwright — Free laser &amp; 3D printer G-code maker for your phone">
-<meta name="twitter:description" content="Ready designs, SVG and photo engraving for common lasers, plus an in-browser STL/3MF slicer. Free, no sign-up.">
+<meta name="twitter:description" content="10,000+ free designs, SVG and photo engraving for common lasers, plus an in-browser STL/3MF slicer. Free, no sign-up.">
 <meta name="twitter:image" content="https://bedwright.vercel.app/img/og-image.png">
 <script type="application/ld+json">
 {
@@ -53,6 +53,8 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "image": "https://bedwright.vercel.app/img/og-image.png",
   "featureList": [
+    "Library of 10,000+ free, commercial-use SVG designs in 28 categories",
+    "Turn any library design into a raised 3D badge, magnet or cookie cutter",
     "GRBL G-code plus SVG/DXF export for common lasers",
     "SVG vector and photo raster engraving",
     "In-browser STL and 3MF slicer for common FDM printers",
@@ -125,6 +127,43 @@
   .cat-tab { padding: 8px 14px; border-radius: 20px; background: #f0ece6; font-size: 13px; white-space: nowrap; border: none; }
   .cat-tab.active { background: var(--ink); color: white; }
 
+  /* Design library */
+  .mode-tab-designs { background: var(--brass); color: #fff; }
+  .mode-tab-designs.active { background: var(--ink); }
+  .dz-hero { background: var(--ink); color: #fff; border-radius: 20px; padding: 20px 16px 14px; margin-bottom: 12px; }
+  .dz-kicker { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--brass); }
+  .dz-title { font-size: 28px; line-height: 1.05; letter-spacing: -0.8px; margin: 6px 0 8px; font-weight: 800; }
+  .dz-title span { color: var(--brass); }
+  .dz-sub { font-size: 14px; line-height: 1.45; color: #d9d2c6; margin: 0 0 12px; }
+  .dz-search input { background: #fff; border: none; font-size: 17px; padding: 14px; border-radius: 14px; }
+  .dz-styles { display: flex; gap: 6px; margin-top: 10px; }
+  .dz-style { width: auto; flex: 1; margin: 0; padding: 9px 6px; font-size: 14px; border-radius: 999px; background: #2e2822; color: #fff; }
+  .dz-style.active { background: var(--brass); }
+  .dz-cats .cat-tab { width: auto; margin: 0; color: var(--ink); font-weight: 600; }
+  .dz-cats .cat-tab.active { color: #fff; }
+  .dz-cats .cat-tab small { opacity: 0.6; font-weight: 500; margin-left: 4px; }
+  .dz-count { font-size: 13px; color: var(--muted); margin: 2px 2px 8px; }
+  .dz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .dz-card { width: auto; margin: 0; padding: 12px 6px 8px; background: #fff; color: var(--ink); border-radius: 14px; border: 2px solid transparent; font-size: 11px; font-weight: 500; line-height: 1.2; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .dz-card img { width: 56px; height: 56px; display: block; margin: 0 auto 6px; }
+  .dz-card span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dz-card.active { border-color: var(--brass); }
+  .dz-detail { position: relative; border: 3px solid var(--ink); scroll-margin-top: 72px; }
+  .dz-close { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; padding: 0; margin: 0; border-radius: 50%; background: #f0ece6; color: var(--ink); font-size: 22px; line-height: 1; }
+  .dz-detail-row { display: flex; gap: 14px; align-items: center; }
+  .dz-detail-img { flex: 0 0 120px; height: 120px; background: #f7f4ef; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+  .dz-detail-img img { width: 96px; height: 96px; }
+  .dz-detail-info h3 { margin: 0 34px 4px 0; font-size: 20px; letter-spacing: -0.3px; }
+  .dz-meta { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .dz-credit { font-size: 12px; margin-top: 6px; line-height: 1.4; }
+  .dz-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .dz-actions button { margin: 0; font-size: 15px; padding: 14px 8px; }
+  .dz-actions button:first-child { grid-column: 1 / -1; background: var(--brass); }
+  .dz-actions .dz-alt { background: var(--ink); }
+  .dz-actions .btn-secondary { grid-column: 1 / -1; }
+  .dz-status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 1em; }
+  .dz-picked { font-size: 14px; margin-bottom: 4px; }
+  @media (min-width: 700px) { .dz-title { font-size: 40px; } .dz-actions { grid-template-columns: repeat(4, 1fr); } .dz-actions button:first-child, .dz-actions .btn-secondary { grid-column: auto; } }
   /* Bedwright additions */
   .printer-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
   .printer-tab { flex: 1; padding: 12px 8px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-weight: 500; font-size: 15px; cursor: pointer; margin-top: 0; }
@@ -218,6 +257,7 @@
   .gen-thumb-box { background: linear-gradient(135deg, #c9a15a 0 48%, #8a6a32 48% 52%, #e8d3a6 52%); }
   .gen-thumb-cookie { background: radial-gradient(circle at 50% 55%, #f3efe8 0 22px, #c97b7b 23px 34px, #f3efe8 35px); }
   .gen-thumb-litho { background: linear-gradient(90deg, #2a241c, #c9a15a, #f7f4ef); }
+  .gen-thumb-badge { background: radial-gradient(circle at 50% 50%, #1a1612 0 16px, #c9a15a 17px 34px, #f3efe8 35px); }
   .gen-preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .gen-preview-row canvas { width: 100%; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
   .gen-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
@@ -234,14 +274,16 @@
   <h1>Bedwright <span class="free-pill">Free</span></h1>
   <p class="sub">Laser engraving and 3D print files, made on your phone. Pick a design or bring your own, and get files that are ready to run. Works with common GRBL lasers, CO2 export workflows, FDM printers and the Autodesk Ember.</p>
   <ul class="hero-points">
-    <li><strong>Laser:</strong> 23 ready designs, plus your SVGs and photos, as GRBL G-code, SVG or DXF</li>
+    <li><strong>Designs:</strong> 10,000+ free silhouettes and line art in 28 categories, licensed for items you sell</li>
+    <li><strong>Laser:</strong> any design, your SVGs or photos, as GRBL G-code, SVG or DXF</li>
     <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
-    <li><strong>Generators:</strong> keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
+    <li><strong>Generators:</strong> 3D badges from any design, keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
     <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
   </ul>
 </header>
 
 <nav class="mode-tabs" aria-label="Sections">
+  <button type="button" class="mode-tab mode-tab-designs" id="designsMode" onclick="setMode('designs')" aria-pressed="false">Designs</button>
   <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser</button>
   <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
   <button type="button" class="mode-tab" id="generatorsMode" onclick="setMode('generators')" aria-pressed="false">Generators</button>
@@ -491,6 +533,45 @@
 
 
 
+<div id="designsSection" style="display:none;">
+  <div class="dz-hero">
+    <div class="dz-kicker">Free design library</div>
+    <h2 class="dz-title"><span id="dzTotal">10,000+</span> designs to engrave and print</h2>
+    <p class="dz-sub">Silhouettes and line art from open-licence art sets that allow commercial use. Tap one to engrave it, cut a stencil, or print a cookie cutter or 3D badge.</p>
+    <div class="dz-search">
+      <input type="search" id="dzSearch" placeholder="Search: dog, deer, rose, skull, tractor…" autocomplete="off" enterkeyhint="search" aria-label="Search designs">
+    </div>
+    <div class="dz-styles" role="group" aria-label="Style">
+      <button type="button" class="dz-style active" data-style="all">All</button>
+      <button type="button" class="dz-style" data-style="solid">Solid</button>
+      <button type="button" class="dz-style" data-style="line">Line art</button>
+    </div>
+  </div>
+  <div class="cat-tabs dz-cats" id="dzCats" role="group" aria-label="Design categories"></div>
+  <div class="card dz-detail" id="dzDetail" style="display:none;">
+    <button type="button" class="dz-close" onclick="bwDzCloseDetail()" aria-label="Close">×</button>
+    <div class="dz-detail-row">
+      <div class="dz-detail-img"><img id="dzDetailImg" alt="" width="160" height="160"></div>
+      <div class="dz-detail-info">
+        <h3 id="dzDetailName"></h3>
+        <div class="dz-meta" id="dzDetailMeta"></div>
+        <div class="dz-credit" id="dzDetailCredit"></div>
+      </div>
+    </div>
+    <div class="dz-actions">
+      <button type="button" onclick="bwDzToLaser()">Engrave on my laser</button>
+      <button type="button" class="dz-alt" onclick="bwDzToBadge()">3D badge or magnet</button>
+      <button type="button" class="dz-alt" onclick="bwDzToCookie()">Cookie cutter + stencil</button>
+      <button type="button" class="btn-secondary" onclick="bwDzDownload()">Download SVG</button>
+    </div>
+    <div class="dz-status" id="dzStatus" role="status" aria-live="polite"></div>
+  </div>
+  <div class="dz-count" id="dzCount" aria-live="polite">Loading designs…</div>
+  <div class="dz-grid" id="dzGrid"></div>
+  <button type="button" class="btn-secondary" id="dzMore" style="display:none;" onclick="bwDzMore()">Show more designs</button>
+  <p class="note">Designs come from Game-icons.net (CC BY 3.0, credit the artist when you sell items), Phosphor Icons, Tabler Icons and Microsoft Fluent Emoji (MIT). <a href="/designs/credits/">Credits and licences</a> · <a href="/designs/">Browse by category</a></p>
+</div>
+
 <div id="generatorsSection" style="display:none;">
   <div class="card" id="genGallery">
     <label>Generators</label>
@@ -571,7 +652,9 @@ Monitor</textarea>
     </div>
 
     <div class="gen-form" data-gen="cookie" style="display:none;">
-      <span class="small-label">Shape</span>
+      <div class="dz-picked" id="genCkPicked" style="display:none;"><span>Using library design:</span> <b id="genCkName"></b> (outer outline)</div>
+      <button type="button" class="btn-secondary" onclick="setMode('designs')">Pick a design from the library</button>
+      <span class="small-label">Built-in shape</span>
       <select id="genCkShape">
         <option value="heart">Heart</option><option value="star">Star</option><option value="paw">Paw</option>
         <option value="bone">Bone</option><option value="tree">Tree</option><option value="circle">Circle</option><option value="hexagon">Hexagon</option>
@@ -587,6 +670,21 @@ Monitor</textarea>
       <span class="small-label">Or upload a silhouette</span>
       <input type="file" id="genCkFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwGenOnCookieFile(event)">
       <button type="button" class="btn-secondary" onclick="bwGenClearCookieImage()">Use the built-in shape</button>
+    </div>
+
+    <div class="gen-form" data-gen="badge" style="display:none;">
+      <div class="dz-picked" id="genBdPicked"><span>Design:</span> <b id="genBdName">Heart (built in)</b></div>
+      <button type="button" class="btn-secondary" onclick="setMode('designs')">Pick a design from the library</button>
+      <div class="row">
+        <div><span class="small-label">Base</span><select id="genBdShape"><option value="circle">Round badge</option><option value="square">Square tile</option><option value="cutout">Cut-out shape only</option></select></div>
+        <div><span class="small-label">Size (mm)</span><input type="number" id="genBdSize" min="20" max="160" value="50"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Base (mm)</span><input type="number" id="genBdBase" min="1" max="6" step="0.2" value="2.4"></div>
+        <div><span class="small-label">Raised (mm)</span><input type="number" id="genBdRaise" min="0.4" max="6" step="0.2" value="1.2"></div>
+      </div>
+      <label class="gen-check"><input type="checkbox" id="genBdHole" checked> Keyring hole</label>
+      <p class="note">Tip: swap filament at the top of the base for a two-colour badge. A cut-out shape with a 2 to 3 mm base makes a fridge magnet.</p>
     </div>
 
     <div class="gen-form" data-gen="litho" style="display:none;">
@@ -896,13 +994,13 @@ let selectedPrint = null;
 let currentLaserCat = "All";
 
 function bwSyncTabs(m) {
-  [['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
+  [['designs','designsMode'],['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (!el) return;
     el.className = 'mode-tab' + (m === k ? ' active' : '');
     el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
   });
   const ls = document.getElementById('laserSafety');
-  if (ls) ls.style.display = m === 'print' ? 'none' : 'block';
+  if (ls) ls.style.display = (m === 'print' || m === 'designs') ? 'none' : 'block';
   try { localStorage.setItem('bw-mode', m); } catch (_) {}
   // In Print the link names the printer (#ember or #ender), so a copied or reloaded link keeps it.
   const h = '#' + (m === 'print' ? printerChoice : m);
@@ -2844,6 +2942,8 @@ renderPrintPhotos();
 </script>
 <section class="card help" id="faq" aria-labelledby="faqTitle">
   <h2 id="faqTitle" style="font-size:17px; margin:0 0 6px;">Questions</h2>
+  <details><summary><strong>Can I sell things I make from the library designs?</strong></summary>
+    <p>Yes. Every design comes from an art set whose licence allows commercial use. Phosphor, Tabler and Fluent Emoji designs (MIT) need no credit on engraved or printed items. Game-icons.net designs (CC BY 3.0) need a short credit, such as "Design by Lorc, game-icons.net, CC BY 3.0", in your listing or on a card; each design shows its credit line with a copy button. See <a href="/designs/credits/">credits and licences</a>.</p></details>
   <details><summary><strong>Which machines does Bedwright work with?</strong></summary>
     <p>Pick My Laser and My 3D Printer. Laser files are GRBL G-code sized to the selected diode laser, plus SVG and DXF for LightBurn or RDWorks. CO2 / Ruida machines are export-only. 3D print G-code uses the selected printer bed, firmware start/end script and nozzle defaults. The Autodesk Ember gets a job card only; it still needs Print Studio to slice.</p></details>
   <details><summary><strong>Can I slice an STL or 3MF on my phone?</strong></summary>
@@ -2860,21 +2960,26 @@ renderPrintPhotos();
 
 <footer class="site-footer">
   Bedwright is free and runs in your browser. Your files stay on this device.<br>
+  <a href="/designs/">Free design library by category</a> · <a href="/designs/credits/">Design credits and licences</a><br>
   Not affiliated with laser or printer makers. Always test on scrap and follow your machine's safety rules.
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script src="one-tap.js"></script>
 <script src="js/bw-generators-ui.js"></script>
+<script src="js/bw-designs.js"></script>
 <script>
-// Open the tab named in the link (#laser, #print, #ender, #ember, #files) or the last tab used.
+// Open the tab named in the link (#designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.
 function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
   if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
-  let m = ['laser', 'print', 'files', 'generators'].includes(h) ? h : null;
+  if (/^designs?(\/|$)/.test(h)) { if (typeof bwDzRoute === 'function') bwDzRoute(h); return true; }
+  let m = ['laser', 'print', 'files', 'generators', 'designs'].includes(h) ? h : null;
   if (!m && !useStored) return false;
   if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
+  if (!m) m = 'designs';
   if (m === 'files') setModeFiles();
+  else if (m === 'designs') setMode('designs');
   else if (m === 'generators') setMode('generators');
   else if (m === 'print') {
     let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
