@@ -591,6 +591,30 @@ async function main() {
     });
   });
 
+  await test('vector tile decoder reads OpenMapTiles roads and water', () => {
+    // Minimal protobuf writer for a test tile.
+    const vint = n => { const o = []; while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128); } o.push(n); return o; };
+    const fld = (f, wt, bytes) => vint((f << 3) | wt).concat(wt === 2 ? vint(bytes.length).concat(bytes) : bytes);
+    const str = s => Array.from(Buffer.from(s, 'utf8'));
+    const zz = n => (n << 1) ^ (n >> 31);
+    const packedU = arr => arr.reduce((a, n) => a.concat(vint(n)), []);
+    const cmd = (id, c) => (id & 7) | (c << 3);
+    const line = [cmd(1, 1), zz(0), zz(2048), cmd(2, 1), zz(4096), zz(0)];
+    const sq = [cmd(1, 1), zz(1000), zz(1000), cmd(2, 3), zz(1000), zz(0), zz(0), zz(1000), zz(-1000), zz(0), cmd(7, 1)];
+    const val = s => fld(1, 2, str(s));
+    const feature = (tags, type, geom) => fld(2, 2, packedU(tags)).concat(fld(3, 0, vint(type)), fld(4, 2, packedU(geom)));
+    const layer = (name, keys, values, feats) => fld(1, 2, str(name)).concat(...feats.map(f => fld(2, 2, f)), ...keys.map(k => fld(3, 2, str(k))), ...values.map(v => fld(4, 2, val(v))), fld(5, 0, vint(4096)));
+    const tile = new Uint8Array(fld(3, 2, layer('transportation', ['class'], ['primary'], [feature([0, 0], 2, line)])).concat(fld(3, 2, layer('water', ['class'], ['lake'], [feature([0, 0], 3, sq)]))));
+    const layers = maps.decodeMvt(tile);
+    assert.strictEqual(layers.transportation.features[0].tags.class, 'primary');
+    const f = maps.mvtToFeatures([{ z: 14, x: 4314, y: 6577, data: tile }], { lat: 33.52, lon: -86.81 });
+    assert.strictEqual(f.roads.length, 1);
+    assert.strictEqual(f.roads[0].cls, 'primary');
+    assert.strictEqual(f.water.length, 1);
+    const city = generators.build('city', { osm: { feats: f, center: { lat: 33.52, lon: -86.81 }, radiusM: 1500, name: 'Test' }, title: '' }, {});
+    assert.ok(city.parts.some(p => p.name === 'Streets'));
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 

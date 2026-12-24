@@ -255,7 +255,7 @@ function bwGenDraw3d(cv, result) {
   const W = cv.width, H = cv.height;
   ctx.fillStyle = '#f5f1ea'; ctx.fillRect(0, 0, W, H);
   if (!result || !result.mesh) return;
-  const verts = BWMesh.vertsForPreview(result.mesh);
+  const verts = BWMesh.vertsForPreview(result.previewMesh || result.mesh);
   const b = result.bounds;
   const printer = bwGenPrinterBed();
   const yaw = BW_GEN.yaw, pitch = BW_GEN.pitch;
@@ -279,7 +279,7 @@ function bwGenDraw3d(cv, result) {
   for (let g = 0; g <= bedY + 0.01; g += step) { const a = proj(0, g, 0), c = proj(bedX, g, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); }
   ctx.stroke();
   const triCount = verts.length / 9;
-  const skip = triCount > 7000 ? Math.ceil(triCount / 7000) : 1;
+  const skip = triCount > 40000 ? Math.ceil(triCount / 40000) : 1;
   const lx = 0.45, ly = -0.55, lz = 0.7;
   const colors = window.BWMapsUI ? BWMapsUI.triColors(result) : null;
   const drawList = [];

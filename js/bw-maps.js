@@ -374,7 +374,15 @@
       zg[k] = base + clamp((e - minE) / range, 0, 1.15) * relief;
     }
     const mesh = new MeshLib.Mesh();
-    heightfieldSolid(mesh, zg, t.gw, t.gh, dx, dy, rings);
+    const hf = heightfieldSolid(mesh, zg, t.gw, t.gh, dx, dy, rings);
+    // A light copy for the on-screen 3D preview (the full mesh can have 100k+ triangles).
+    const pg = Math.min(72, Math.max(t.gw, t.gh));
+    const pgw = Math.max(8, Math.round(pg * (t.gw - 1) / (Math.max(t.gw, t.gh) - 1)) + 1), pgh = Math.max(8, Math.round(pg * (t.gh - 1) / (Math.max(t.gw, t.gh) - 1)) + 1);
+    const pdx = hf.W / (pgw - 1), pdy = hf.H / (pgh - 1);
+    const pz = new Float64Array(pgw * pgh);
+    for (let j = 0; j < pgh; j++) for (let i = 0; i < pgw; i++) pz[j * pgw + i] = hf.zAt(Math.min(hf.W, i * pdx), Math.min(hf.H, j * pdy));
+    const previewMesh = new MeshLib.Mesh();
+    try { heightfieldSolid(previewMesh, pz, pgw, pgh, pdx, pdy, rings); } catch (_) { previewMesh.tris = []; }
     const mmPerM = W / t.widthM;
     const exaggeration = relief / (range * mmPerM);
     // Filament swap heights for a 4-colour layered print (no AMS needed).
@@ -393,7 +401,8 @@
       info: {
         name: t.name || '', minE, maxE, exaggeration, widthKm: t.widthM / 1000, heightKm: t.heightM / 1000, sample: !!t.sample
       },
-      heightPreview: { zg, gw: t.gw, gh: t.gh, base, relief }
+      heightPreview: { zg, gw: t.gw, gh: t.gh, base, relief },
+      previewMesh: previewMesh.tris.length ? previewMesh : null
     });
   }
 
@@ -477,6 +486,133 @@
     return { roads, water, waterLines, parks, buildings };
   }
 
+  /* ---------- Mapbox Vector Tiles (OpenFreeMap / OpenMapTiles schema) ---------- */
+  function Pbf(buf) { this.buf = buf; this.pos = 0; this.len = buf.length; }
+  Pbf.prototype.varint = function () {
+    let val = 0, shift = 0, b;
+    do { b = this.buf[this.pos++]; val += (b & 0x7f) * Math.pow(2, shift); shift += 7; } while (b >= 0x80 && this.pos < this.len);
+    return val;
+  };
+  Pbf.prototype.bytes = function () { const n = this.varint(); const out = this.buf.subarray(this.pos, this.pos + n); this.pos += n; return out; };
+  Pbf.prototype.skip = function (wt) {
+    if (wt === 0) this.varint(); else if (wt === 1) this.pos += 8; else if (wt === 2) this.pos += this.varint(); else if (wt === 5) this.pos += 4; else throw new Error('Bad tile data');
+  };
+  function utf8(bytes) {
+    if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(bytes);
+    return Buffer.from(bytes).toString('utf8');
+  }
+  function readValue(b) {
+    const p = new Pbf(b); let v = null;
+    while (p.pos < p.len) {
+      const tag = p.varint(), f = tag >> 3, wt = tag & 7;
+      if (f === 1) v = utf8(p.bytes());
+      else if (f === 2) { v = new DataView(p.buf.buffer, p.buf.byteOffset + p.pos, 4).getFloat32(0, true); p.pos += 4; }
+      else if (f === 3) { v = new DataView(p.buf.buffer, p.buf.byteOffset + p.pos, 8).getFloat64(0, true); p.pos += 8; }
+      else if (f === 4 || f === 5) v = p.varint();
+      else if (f === 6) { const n = p.varint(); v = (n % 2) ? -(n + 1) / 2 : n / 2; }
+      else if (f === 7) v = !!p.varint();
+      else p.skip(wt);
+    }
+    return v;
+  }
+  function packed(p) { const b = new Pbf(p.bytes()); const out = []; while (b.pos < b.len) out.push(b.varint()); return out; }
+  function decodeMvt(u8, wanted) {
+    const tile = new Pbf(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8));
+    const layers = {};
+    while (tile.pos < tile.len) {
+      const tag = tile.varint();
+      if ((tag >> 3) !== 3 || (tag & 7) !== 2) { tile.skip(tag & 7); continue; }
+      const L = new Pbf(tile.bytes());
+      const layer = { name: '', extent: 4096, keys: [], values: [], raw: [] };
+      while (L.pos < L.len) {
+        const t = L.varint(), f = t >> 3, wt = t & 7;
+        if (f === 1) layer.name = utf8(L.bytes());
+        else if (f === 2) layer.raw.push(L.bytes());
+        else if (f === 3) layer.keys.push(utf8(L.bytes()));
+        else if (f === 4) layer.values.push(readValue(L.bytes()));
+        else if (f === 5) layer.extent = L.varint();
+        else L.skip(wt);
+      }
+      if (wanted && !wanted.includes(layer.name)) continue;
+      layer.features = layer.raw.map(fb => {
+        const F = new Pbf(fb); const feat = { type: 0, tags: {}, geom: [] };
+        while (F.pos < F.len) {
+          const t = F.varint(), f = t >> 3, wt = t & 7;
+          if (f === 2) { const tg = packed(F); for (let i = 0; i + 1 < tg.length; i += 2) feat.tags[layer.keys[tg[i]]] = layer.values[tg[i + 1]]; }
+          else if (f === 3) feat.type = F.varint();
+          else if (f === 4) feat.geom = packed(F);
+          else F.skip(wt);
+        }
+        return feat;
+      });
+      delete layer.raw;
+      layers[layer.name] = layer;
+    }
+    return layers;
+  }
+  // Geometry commands -> rings/lines in tile units.
+  function mvtGeometry(cmds) {
+    const parts = []; let cur = null, x = 0, y = 0, i = 0;
+    const zz = n => (n >>> 1) ^ -(n & 1);
+    while (i < cmds.length) {
+      const c = cmds[i++], id = c & 7, count = c >> 3;
+      if (id === 1 || id === 2) {
+        for (let k = 0; k < count; k++) {
+          x += zz(cmds[i++]); y += zz(cmds[i++]);
+          if (id === 1) { cur = [[x, y]]; parts.push(cur); } else if (cur) cur.push([x, y]);
+        }
+      } else if (id === 7) { if (cur) cur.closed = true; }
+    }
+    return parts;
+  }
+  const MVT_ROAD = { motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', minor: 'residential', service: 'service', track: 'track', path: 'footway', busway: 'service' };
+  // tiles: [{ z, x, y, data: Uint8Array }] -> features in local metres around centre (same shape as parseOsm).
+  function mvtToFeatures(tiles, center) {
+    const lat0 = center.lat, lon0 = center.lon;
+    const kx = 111320 * Math.cos(lat0 * D2R), ky = 110540;
+    const roads = [], water = [], waterLines = [], parks = [], buildings = [];
+    tiles.forEach(t => {
+      const layers = decodeMvt(t.data, ['transportation', 'water', 'waterway', 'park', 'landcover', 'landuse', 'building']);
+      const n = Math.pow(2, t.z);
+      const toLocal = (layer) => (q) => {
+        const wx = (t.x + q[0] / layer.extent) / n, wy = (t.y + q[1] / layer.extent) / n;
+        const lon = wx * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * wy))) / D2R;
+        return [(lon - lon0) * kx, (lat - lat0) * ky];
+      };
+      const polys = (layer, feat, list, withHoles) => {
+        const conv = toLocal(layer);
+        let outer = null;
+        mvtGeometry(feat.geom).forEach(r => {
+          if (r.length < 3) return;
+          let a = 0; for (let k = 0; k < r.length; k++) { const p = r[k], q = r[(k + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }
+          const pts = r.map(conv);
+          if (a > 0) { outer = pts; list.push(pts); }
+          else if (withHoles && outer) list.push({ hole: pts });
+        });
+      };
+      const tr = layers.transportation;
+      if (tr) tr.features.forEach(f => {
+        if (f.type !== 2) return;
+        const cls = MVT_ROAD[f.tags.class]; if (!cls) return;
+        const conv = toLocal(tr);
+        const sub = f.tags.subclass;
+        const c2 = cls === 'footway' && (sub === 'cycleway' || sub === 'path' || sub === 'steps') ? sub : (f.tags.ramp ? cls + '_link' : cls);
+        mvtGeometry(f.geom).forEach(l => { if (l.length >= 2) roads.push({ pts: l.map(conv), cls: ROAD_W[c2] ? c2 : cls, tunnel: f.tags.brunnel === 'tunnel' }); });
+      });
+      if (layers.water) layers.water.features.forEach(f => { if (f.type === 3 && f.tags.brunnel !== 'tunnel') polys(layers.water, f, water, true); });
+      if (layers.waterway) layers.waterway.features.forEach(f => {
+        if (f.type !== 2 || f.tags.brunnel === 'tunnel' || !['river', 'canal', 'stream'].includes(f.tags.class)) return;
+        const conv = toLocal(layers.waterway);
+        mvtGeometry(f.geom).forEach(l => { if (l.length >= 2) waterLines.push({ pts: l.map(conv), cls: f.tags.class }); });
+      });
+      if (layers.park) layers.park.features.forEach(f => { if (f.type === 3) polys(layers.park, f, parks, false); });
+      if (layers.landcover) layers.landcover.features.forEach(f => { if (f.type === 3 && (f.tags.class === 'wood' || f.tags.class === 'grass')) polys(layers.landcover, f, parks, false); });
+      if (layers.landuse) layers.landuse.features.forEach(f => { if (f.type === 3 && ['cemetery', 'stadium', 'pitch', 'playground'].includes(f.tags.class)) polys(layers.landuse, f, parks, false); });
+      if (layers.building) layers.building.features.forEach(f => { if (f.type === 3) polys(layers.building, f, buildings, false); });
+    });
+    return { roads, water, waterLines, parks, buildings };
+  }
+
   function sampleOsm() {
     // A tiny made-up town so the generator shows something before a place is loaded.
     const els = [];
@@ -497,7 +633,7 @@
   }
 
   function buildCity(p, ctx) {
-    const osm = (p.osm && p.osm.elements) ? p.osm : sampleOsm();
+    const osm = (p.osm && (p.osm.elements || p.osm.feats)) ? p.osm : sampleOsm();
     const center = osm.center || { lat: 0, lon: 0 };
     const radiusM = clamp(num(osm.radiusM, 1000), 200, 6000);
     const size = clamp(num(p.sizeMm, 150), 60, 350);
@@ -510,7 +646,7 @@
     const withParks = p.parks !== false;
     const rim = clamp(num(p.rimMm, 2.4), 0, 8);
     const mmPerM = size / (2 * radiusM);
-    const feats = parseOsm(osm, center);
+    const feats = osm.feats || parseOsm(osm, center);
     const half = size / 2;
     const toMm = pts => pts.map(q => [q[0] * mmPerM + half, q[1] * mmPerM + half]);
     const outline = shapeRing(shape === 'rect' ? 'square' : shape, size, size, half, half);
@@ -729,13 +865,13 @@
 
   const CATALOG = [
     { id: 'terrain', name: '3D Terrain Map', badge: 'Premium · 3D', desc: 'Any mountain, lake, park or US state as a raised relief map from real elevation data. Rectangle, circle, hexagon, heart or state shape, with a 4-colour swap guide.', print: true, laser: false, premium: true, credit: 'Elevation: AWS Terrain Tiles (USGS 3DEP, SRTM, GMTED2010 and other public sources). State borders: US Census Bureau, via us-atlas.' },
-    { id: 'city', name: 'City Street Map', badge: 'Premium · 3D + Laser', desc: 'Every street of any town from OpenStreetMap, with water, parks and optional buildings. Multicolour 3MF, title plate, and a laser engrave file.', print: true, laser: true, premium: true, credit: 'Map data © OpenStreetMap contributors (ODbL). Keep this credit with prints you sell, for example in the listing or on the back of the print.' },
+    { id: 'city', name: 'City Street Map', badge: 'Premium · 3D + Laser', desc: 'Every street of any town from OpenStreetMap, with water, parks and optional buildings. Multicolour 3MF, title plate, and a laser engrave file.', print: true, laser: true, premium: true, credit: 'Map data © OpenStreetMap contributors (ODbL), served by OpenFreeMap © OpenMapTiles. Keep the OpenStreetMap credit with prints you sell, for example in the listing or on the back of the print.' },
     { id: 'stars', name: 'Star Map Night Light', badge: 'Premium · 3D + Laser', desc: 'The real night sky over any place on any date. Backlit plaque with star holes, constellations and a custom message.', print: true, laser: true, premium: true, credit: 'Star positions: XHIP catalogue via d3-celestial (BSD-3-Clause, Olaf Frohn). Constellation lines: IAU.' }
   ];
   const BUILDERS = { terrain: buildTerrain, city: buildCity, stars: buildStarMap };
 
   const api = {
-    CATALOG, BUILDERS, buildTerrain, buildCity, buildStarMap, heightfieldSolid, encode3mfParts, parseOsm, joinRings,
+    CATALOG, BUILDERS, decodeMvt, mvtToFeatures, mvtGeometry, buildTerrain, buildCity, buildStarMap, heightfieldSolid, encode3mfParts, parseOsm, joinRings,
     skyProject, altAz, gmstDeg, julianDay, sampleTerrain, sampleOsm, shapeRing, bufferLines
   };
   if (Gen && Gen.register) CATALOG.forEach(c => Gen.register(c, BUILDERS[c.id]));

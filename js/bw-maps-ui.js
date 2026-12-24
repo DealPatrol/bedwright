@@ -168,7 +168,8 @@ var BWMapsUI = window.BWMapsUI = (function () {
     if (S.states) return S.states;
     const res = await fetch('data/us-states.json');
     if (!res.ok) throw new Error('Could not load state outlines.');
-    S.states = (await res.json()).states;
+    // The 50 states, DC and Puerto Rico (Pacific territories cross the date line).
+    S.states = (await res.json()).states.filter(s => !['60', '66', '69', '78'].includes(String(s.id)));
     const sel = $('genTrState');
     if (sel && sel.options.length <= 1) S.states.forEach(s => { const o = document.createElement('option'); o.value = s.name; o.textContent = s.name; sel.appendChild(o); });
     return S.states;
@@ -237,12 +238,39 @@ var BWMapsUI = window.BWMapsUI = (function () {
     let lastErr = null;
     for (const url of OVERPASS) {
       try {
-        const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        const ac = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 30000) : null;
+        const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac ? ac.signal : undefined });
+        if (timer) clearTimeout(timer);
         if (res.ok) return await res.json();
         lastErr = new Error('Map server answered ' + res.status);
       } catch (e) { lastErr = e; }
     }
     throw new Error('OpenStreetMap servers are busy. Wait a minute and try again.' + (lastErr ? '' : ''));
+  }
+  // Street data, first choice: OpenFreeMap vector tiles (OpenStreetMap data on a CDN, no key needed).
+  let tileTemplate = null;
+  async function fetchVectorTiles(bb, onProgress) {
+    if (!tileTemplate) {
+      const tj = await fetch('https://tiles.openfreemap.org/planet');
+      if (!tj.ok) throw new Error('Map tiles are not reachable.');
+      const j = await tj.json();
+      tileTemplate = j.tiles && j.tiles[0];
+      if (!tileTemplate) throw new Error('Map tiles are not reachable.');
+    }
+    const z = 14, n = Math.pow(2, z);
+    const tx = lon => Math.floor((lon + 180) / 360 * n);
+    const ty = lat => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); };
+    const x0 = tx(bb.lon1), x1 = tx(bb.lon2), y0 = ty(bb.lat2), y1 = ty(bb.lat1);
+    const list = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) list.push({ z, x, y });
+    if (list.length > 64) throw new Error('That area is too large. Pick a smaller radius.');
+    let done = 0;
+    await Promise.all(list.map(t => fetch(tileTemplate.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y)).then(r => {
+      if (!r.ok) throw new Error('A map tile did not load (' + r.status + ').');
+      return r.arrayBuffer();
+    }).then(buf => { t.data = new Uint8Array(buf); done++; if (onProgress) onProgress(done, list.length); })));
+    return list;
   }
   async function loadCity() {
     const pl = S.place.city || DEFAULTS.city;
@@ -255,14 +283,24 @@ var BWMapsUI = window.BWMapsUI = (function () {
     if (key === S.osmKey && S.osm) { if (typeof bwGenRebuild === 'function') bwGenRebuild(); return; }
     setNote('genCtFound', 'Loading streets for ' + pl.name + '…', 'busy');
     if (typeof bwGenSetStatus === 'function') bwGenSetStatus('Loading OpenStreetMap streets…', 'busy');
+    const center = { lat: pl.lat, lon: pl.lon };
     try {
-      const data = await fetchOverpass(overpassQuery(bb, buildings));
-      S.osm = { elements: data.elements || [], center: { lat: pl.lat, lon: pl.lon }, radiusM: km * 1000, name: pl.name };
+      const tiles = await fetchVectorTiles(bb, (d, n) => setNote('genCtFound', 'Loading streets for ' + pl.name + '… ' + d + ' of ' + n + ' map tiles', 'busy'));
+      const feats = BWMaps.mvtToFeatures(tiles, center);
+      if (!buildings) feats.buildings = [];
+      S.osm = { feats, center, radiusM: km * 1000, name: pl.name };
       S.osmKey = key;
-      const nRoads = S.osm.elements.filter(e => e.tags && e.tags.highway).length;
-      setNote('genCtFound', 'Loaded ' + nRoads.toLocaleString() + ' streets and paths around ' + pl.name + '.');
-    } catch (e) {
-      setNote('genCtFound', e.message || String(e), 'err');
+      setNote('genCtFound', 'Loaded ' + feats.roads.length.toLocaleString() + ' street pieces around ' + pl.name + '.');
+    } catch (e1) {
+      try {
+        const data = await fetchOverpass(overpassQuery(bb, buildings));
+        S.osm = { elements: data.elements || [], center, radiusM: km * 1000, name: pl.name };
+        S.osmKey = key;
+        const nRoads = S.osm.elements.filter(e => e.tags && e.tags.highway).length;
+        setNote('genCtFound', 'Loaded ' + nRoads.toLocaleString() + ' streets and paths around ' + pl.name + '.');
+      } catch (e) {
+        setNote('genCtFound', 'Street data could not load right now. Check the connection and tap Find again.', 'err');
+      }
     }
     if (typeof bwGenRebuild === 'function') bwGenRebuild();
   }
@@ -412,6 +450,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
   const BAND = { 'Blue': '#3A7BD5', 'Dark green': '#2F6B3A', 'Green': '#4E9A4A', 'Brown': '#8B6A43', 'White': '#F2F2EE' };
   function triColors(result) {
     if (!result || !result.mesh) return null;
+    const shown = result.previewMesh || result.mesh;
     if (result.parts && result.parts.length) {
       const out = [];
       result.parts.forEach(p => { const c = hexRgb(p.color); for (let k = 0; k < p.mesh.tris.length; k++) out.push(c); });
@@ -419,7 +458,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
     }
     if (result.colorSwaps && result.heightPreview) {
       const sw = result.colorSwaps.map(s => ({ z: s.z, c: hexRgb(BAND[s.color] || '#C9A15A') }));
-      return result.mesh.tris.map(t => {
+      return shown.tris.map(t => {
         const z = Math.max(t[0][2], t[1][2], t[2][2]);
         let c = sw[0].c; for (const s of sw) if (z >= s.z) c = s.c;
         return c;
