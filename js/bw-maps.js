@@ -401,7 +401,7 @@
       info: {
         name: t.name || '', minE, maxE, exaggeration, widthKm: t.widthM / 1000, heightKm: t.heightM / 1000, sample: !!t.sample
       },
-      heightPreview: { zg, gw: t.gw, gh: t.gh, base, relief },
+      heightPreview: { zg, gw: t.gw, gh: t.gh, base, relief, dx, dy, rings: rings ? hf.rings : null },
       previewMesh: previewMesh.tris.length ? previewMesh : null
     });
   }

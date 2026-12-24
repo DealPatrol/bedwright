@@ -497,7 +497,15 @@ var BWMapsUI = window.BWMapsUI = (function () {
       const sc = Math.min((W - 12) / hp.gw, (H - 12) / hp.gh);
       const img = ctx.createImageData(hp.gw, hp.gh);
       const sw = (result.colorSwaps || []).map(s => ({ z: s.z, c: hexRgb(BAND[s.color] || '#C9A15A') }));
+      const inside = new Uint8Array(hp.gw * hp.gh).fill(1);
+      if (hp.rings) for (let j = 0; j < hp.gh; j++) {
+        const y = j * hp.dy, xs = [];
+        hp.rings.forEach(r => { for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); } });
+        xs.sort((p, q) => p - q);
+        for (let i = 0; i < hp.gw; i++) { const x = i * hp.dx; let n = 0; for (let k = 0; k < xs.length && xs[k] < x; k++) n++; inside[j * hp.gw + i] = n % 2; }
+      }
       for (let j = 0; j < hp.gh; j++) for (let i = 0; i < hp.gw; i++) {
+        if (!inside[j * hp.gw + i]) continue;
         const z = hp.zg[j * hp.gw + i];
         const zl = hp.zg[j * hp.gw + Math.max(0, i - 1)], zu = hp.zg[Math.min(hp.gh - 1, j + 1) * hp.gw + i];
         const shade = Math.max(0.45, Math.min(1.25, 1 + ((z - zl) - (z - zu)) * 0.9));
