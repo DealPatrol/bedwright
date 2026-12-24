@@ -2,7 +2,7 @@
  * colour previews, multicolour 3MF download and the filament swap guide. */
 'use strict';
 
-const BWMapsUI = (function () {
+var BWMapsUI = window.BWMapsUI = (function () {
   const S = {
     terrain: null, terrainKey: '', osm: null, osmKey: '', sky: null, states: null,
     place: { terrain: null, city: null, stars: null }, busy: {}, stTitleEdited: false, stSubEdited: false, ctSubEdited: false, ctTitleEdited: false
@@ -393,15 +393,15 @@ const BWMapsUI = (function () {
   }
 
   async function download3mf() {
-    const r = window.BW_GEN && BW_GEN.result;
+    const r = typeof BW_GEN !== 'undefined' ? BW_GEN.result : null;
     if (!r || !r.parts) { if (typeof bwToast === 'function') bwToast('Build a map first.', true); return; }
     const name = fileBase();
     const bytes = BWMaps.encode3mfParts(r.parts, name);
     await bwSaveFile(new Blob([bytes], { type: 'model/3mf' }), name + '.3mf');
   }
   function fileBase() {
-    const r = window.BW_GEN && BW_GEN.result;
-    const id = (window.BW_GEN && BW_GEN.id) || 'map';
+    const r = typeof BW_GEN !== 'undefined' ? BW_GEN.result : null;
+    const id = (typeof BW_GEN !== 'undefined' && BW_GEN.id) || 'map';
     const nm = r && r.info && r.info.name && !r.info.sample ? r.info.name : '';
     const slug = String(nm).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     return 'bedwright-' + id + (slug ? '-' + slug : '');
