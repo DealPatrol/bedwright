@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bedwright — 10,000+ Free Laser &amp; 3D Print Designs, G-code on Your Phone</title>
-<meta name="description" content="Free phone-friendly workshop tool with 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<title>Bedwright — Free 3D Terrain, City &amp; Star Map Prints + 10,000 Laser Designs</title>
+<meta name="description" content="Make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1a1612">
@@ -18,6 +18,8 @@
 <script src="js/bw-mesh.js"></script>
 <script src="js/bw-qr.js"></script>
 <script src="js/bw-generators.js"></script>
+<script src="vendor/clipper.js"></script>
+<script src="js/bw-maps.js"></script>
 <script src="js/bw-app.js"></script>
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
@@ -257,6 +259,33 @@
   .gen-thumb-box { background: linear-gradient(135deg, #c9a15a 0 48%, #8a6a32 48% 52%, #e8d3a6 52%); }
   .gen-thumb-cookie { background: radial-gradient(circle at 50% 55%, #f3efe8 0 22px, #c97b7b 23px 34px, #f3efe8 35px); }
   .gen-thumb-litho { background: linear-gradient(90deg, #2a241c, #c9a15a, #f7f4ef); }
+  .gen-premium { grid-column: 1 / -1; border: 2px solid #c9a15a; }
+  .gen-premium .gen-thumb { height: 128px; }
+  .gen-premium .label { font-size: 17px; }
+  .gen-premium .settings-badge { background: linear-gradient(90deg, #8a6a32, #c9a15a); }
+  .gen-thumb-terrain { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23e9f0f7'/%3E%3Cpath d='M0 128 L0 96 L40 84 L70 92 L110 58 L140 72 L180 30 L210 52 L240 40 L270 70 L310 54 L350 80 L400 70 L400 128Z' fill='%238B6A43'/%3E%3Cpath d='M180 30 L196 44 L188 46 L170 42Z M240 40 L252 50 L232 48Z' fill='%23F2F2EE'/%3E%3Cpath d='M0 128 L0 104 L60 96 L120 100 L200 90 L280 98 L340 94 L400 102 L400 128Z' fill='%234E9A4A'/%3E%3Cpath d='M0 128 L0 116 L400 112 L400 128Z' fill='%233A7BD5'/%3E%3C/svg%3E") center / cover; }
+  .gen-thumb-city { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%231F2430'/%3E%3Cpath d='M150 30 C180 50 220 50 255 34 L258 46 C220 62 180 62 148 42Z' fill='%233A7BD5'/%3E%3Cg stroke='%23F4F1EA' stroke-width='3' fill='none'%3E%3Cpath d='M150 64 L250 64 M200 10 L200 118 M160 96 L240 36 M165 40 L238 96 M175 18 L175 112 M225 18 L225 112 M146 84 L254 84'/%3E%3C/g%3E%3Ccircle cx='200' cy='64' r='58' fill='none' stroke='%23F4F1EA' stroke-width='4'/%3E%3C/svg%3E") center / cover; }
+  .gen-thumb-stars { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%23141B2D'/%3E%3Ccircle cx='200' cy='64' r='55' fill='none' stroke='%23F6E7A8' stroke-width='3'/%3E%3Cg fill='%23F6E7A8'%3E%3Ccircle cx='170' cy='40' r='2.6'/%3E%3Ccircle cx='186' cy='52' r='2'/%3E%3Ccircle cx='204' cy='50' r='2.2'/%3E%3Ccircle cx='220' cy='62' r='3'/%3E%3Ccircle cx='232' cy='84' r='2'/%3E%3Ccircle cx='175' cy='88' r='1.6'/%3E%3Ccircle cx='160' cy='70' r='1.4'/%3E%3Ccircle cx='214' cy='96' r='1.6'/%3E%3Ccircle cx='240' cy='44' r='1.4'/%3E%3Ccircle cx='196' cy='78' r='1.2'/%3E%3C/g%3E%3Cpath d='M170 40 L186 52 L204 50 L220 62 L232 84' stroke='%23C9D3E8' stroke-width='1.2' fill='none'/%3E%3C/svg%3E") center / cover; }
+  .map-promo { background: #1a1612; color: #fff; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+  .map-promo-k { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #e0c48c; margin-bottom: 10px; }
+  .map-promo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .map-promo-tile { display: flex; flex-direction: column; justify-content: flex-end; min-height: 108px; border-radius: 14px; padding: 10px; color: #fff; text-decoration: none; background-size: cover; background-position: center; box-shadow: inset 0 -60px 50px -20px rgba(0,0,0,.65); }
+  .map-promo-tile b { font-size: 15px; line-height: 1.1; }
+  .map-promo-tile span { font-size: 11px; opacity: .85; margin-top: 3px; }
+  .mp-terrain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23e9f0f7'/%3E%3Cpath d='M0 128 L0 96 L40 84 L70 92 L110 58 L140 72 L180 30 L210 52 L240 40 L270 70 L310 54 L350 80 L400 70 L400 128Z' fill='%238B6A43'/%3E%3Cpath d='M180 30 L196 44 L188 46 L170 42Z M240 40 L252 50 L232 48Z' fill='%23F2F2EE'/%3E%3Cpath d='M0 128 L0 104 L60 96 L120 100 L200 90 L280 98 L340 94 L400 102 L400 128Z' fill='%234E9A4A'/%3E%3Cpath d='M0 128 L0 116 L400 112 L400 128Z' fill='%233A7BD5'/%3E%3C/svg%3E"); background-color: #8B6A43; }
+  .mp-city { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%231F2430'/%3E%3Cpath d='M150 30 C180 50 220 50 255 34 L258 46 C220 62 180 62 148 42Z' fill='%233A7BD5'/%3E%3Cg stroke='%23F4F1EA' stroke-width='3' fill='none'%3E%3Cpath d='M150 64 L250 64 M200 10 L200 118 M160 96 L240 36 M165 40 L238 96 M175 18 L175 112 M225 18 L225 112 M146 84 L254 84'/%3E%3C/g%3E%3Ccircle cx='200' cy='64' r='58' fill='none' stroke='%23F4F1EA' stroke-width='4'/%3E%3C/svg%3E"); background-color: #1F2430; }
+  .mp-stars { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%23141B2D'/%3E%3Ccircle cx='200' cy='64' r='55' fill='none' stroke='%23F6E7A8' stroke-width='3'/%3E%3Cg fill='%23F6E7A8'%3E%3Ccircle cx='170' cy='40' r='2.6'/%3E%3Ccircle cx='186' cy='52' r='2'/%3E%3Ccircle cx='204' cy='50' r='2.2'/%3E%3Ccircle cx='220' cy='62' r='3'/%3E%3Ccircle cx='232' cy='84' r='2'/%3E%3Ccircle cx='175' cy='88' r='1.6'/%3E%3Ccircle cx='160' cy='70' r='1.4'/%3E%3Ccircle cx='214' cy='96' r='1.6'/%3E%3Ccircle cx='240' cy='44' r='1.4'/%3E%3Ccircle cx='196' cy='78' r='1.2'/%3E%3C/g%3E%3Cpath d='M170 40 L186 52 L204 50 L220 62 L232 84' stroke='%23C9D3E8' stroke-width='1.2' fill='none'/%3E%3C/svg%3E"); background-color: #141B2D; }
+  .map-search { display: flex; gap: 8px; }
+  .map-search input { flex: 1; margin: 0; }
+  .map-search button { width: auto; padding: 0 18px; margin: 0; }
+  .map-note { font-size: 13px; min-height: 1.2em; margin: 6px 0 10px; color: #4a4238; }
+  .map-note.busy { color: #8a6a32; }
+  .map-note.err { color: #b03a2e; }
+  .map-note.warn { color: #9a6b00; }
+  .map-guide { background: #fbf7ef; border: 1px solid #e7dcc8; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+  .map-guide ol { margin: 6px 0 0 18px; padding: 0; }
+  .map-guide li span { color: #7a6f60; }
+  .map-credit { font-size: 12px; }
   .gen-thumb-badge { background: radial-gradient(circle at 50% 50%, #1a1612 0 16px, #c9a15a 17px 34px, #f3efe8 35px); }
   .gen-preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .gen-preview-row canvas { width: 100%; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
@@ -277,6 +306,7 @@
     <li><strong>Designs:</strong> 10,000+ free silhouettes and line art in 28 categories, licensed for items you sell</li>
     <li><strong>Laser:</strong> any design, your SVGs or photos, as GRBL G-code, SVG or DXF</li>
     <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
+    <li><strong>Map prints:</strong> 3D terrain maps of any place or state, city street maps and star map night lights</li>
     <li><strong>Generators:</strong> 3D badges from any design, keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
     <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
   </ul>
@@ -534,6 +564,14 @@
 
 
 <div id="designsSection" style="display:none;">
+  <div class="map-promo" aria-label="Premium map prints">
+    <div class="map-promo-k">New · Premium prints, free</div>
+    <div class="map-promo-row">
+      <a href="#make/terrain" class="map-promo-tile mp-terrain"><b>3D terrain map</b><span>Any mountain, lake or US state</span></a>
+      <a href="#make/city" class="map-promo-tile mp-city"><b>City street map</b><span>Every street, in colour</span></a>
+      <a href="#make/stars" class="map-promo-tile mp-stars"><b>Star map light</b><span>The sky on your date</span></a>
+    </div>
+  </div>
   <div class="dz-hero">
     <div class="dz-kicker">Free design library</div>
     <h2 class="dz-title"><span id="dzTotal">10,000+</span> designs to engrave and print</h2>
@@ -581,6 +619,84 @@
   <div class="card" id="genWorkspace" style="display:none;">
     <button type="button" class="btn-secondary" onclick="bwGenShowGallery()">All generators</button>
     <h3 id="genWorkTitle" style="margin:12px 0 6px;"></h3>
+
+    <div class="gen-form" data-gen="terrain" style="display:none;">
+      <span class="small-label">Find a place</span>
+      <div class="map-search"><input type="search" id="genTrPlace" placeholder="Mount Rainier, Lake Guntersville, Yosemite…" autocomplete="off"><button type="button" onclick="BWMapsUI.search('terrain')">Find</button></div>
+      <div class="map-note" id="genTrFound" role="status" aria-live="polite"></div>
+      <div class="row">
+        <div><span class="small-label">Or a whole US state</span><select id="genTrState"><option value="">Not a state</option></select></div>
+        <div><span class="small-label">Area across</span><select id="genTrArea"><option value="3">3 km</option><option value="6">6 km</option><option value="12">12 km</option><option value="20" selected>20 km</option><option value="40">40 km</option><option value="80">80 km</option><option value="160">160 km</option><option value="320">320 km</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Shape</span><select id="genTrShape"><option value="rect">Rectangle</option><option value="circle">Circle</option><option value="hexagon">Hexagon</option><option value="heart">Heart</option><option value="state">State outline</option></select></div>
+        <div><span class="small-label">Size (mm)</span><input type="number" id="genTrSize" min="40" max="400" value="150"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Relief height (mm)</span><input type="number" id="genTrRelief" min="2" max="120" step="1" value="20"></div>
+        <div><span class="small-label">Base (mm)</span><input type="number" id="genTrBase" min="1.2" max="15" step="0.2" value="3"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Detail</span><input type="range" id="genTrDetail" min="60" max="320" step="10" value="180"></div>
+        <div><span class="small-label">Layer height (mm)</span><input type="number" id="genTrLayer" min="0.08" max="0.4" step="0.04" value="0.2"></div>
+      </div>
+      <label class="gen-check"><input type="checkbox" id="genTrWater" checked> Flat water at sea level</label>
+    </div>
+
+    <div class="gen-form" data-gen="city" style="display:none;">
+      <span class="small-label">Find a town, campus or address</span>
+      <div class="map-search"><input type="search" id="genCtPlace" placeholder="Hanceville, Alabama" autocomplete="off"><button type="button" onclick="BWMapsUI.search('city')">Find</button></div>
+      <div class="map-note" id="genCtFound" role="status" aria-live="polite"></div>
+      <div class="row">
+        <div><span class="small-label">Radius</span><select id="genCtRadius"><option value="0.5">0.5 km</option><option value="0.75">0.75 km</option><option value="1">1 km</option><option value="1.5" selected>1.5 km</option><option value="2">2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></div>
+        <div><span class="small-label">Shape</span><select id="genCtShape"><option value="circle">Circle</option><option value="square">Square</option><option value="hexagon">Hexagon</option><option value="heart">Heart</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Size (mm)</span><input type="number" id="genCtSize" min="60" max="350" value="150"></div>
+        <div><span class="small-label">Streets</span><select id="genCtDetail"><option value="main">Main roads</option><option value="streets" selected>All streets</option><option value="paths">Streets and paths</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Street weight</span><input type="range" id="genCtWeight" min="0.6" max="2.2" step="0.1" value="1"></div>
+        <div><span class="small-label">Base (mm)</span><input type="number" id="genCtBase" min="1.2" max="6" step="0.2" value="2"></div>
+      </div>
+      <label class="gen-check"><input type="checkbox" id="genCtWater" checked> Water</label>
+      <label class="gen-check"><input type="checkbox" id="genCtParks" checked> Parks and woods</label>
+      <label class="gen-check"><input type="checkbox" id="genCtBuild"> Buildings (slower in big cities)</label>
+      <span class="small-label">Title</span>
+      <input type="text" id="genCtTitle" maxlength="28" value="">
+      <span class="small-label">Second line</span>
+      <input type="text" id="genCtSub" maxlength="48" value="">
+    </div>
+
+    <div class="gen-form" data-gen="stars" style="display:none;">
+      <span class="small-label">Where</span>
+      <div class="map-search"><input type="search" id="genStPlace" placeholder="Where you met, married or were born" autocomplete="off"><button type="button" onclick="BWMapsUI.search('stars')">Find</button></div>
+      <div class="map-note" id="genStFound" role="status" aria-live="polite"></div>
+      <div class="row">
+        <div><span class="small-label">Latitude</span><input type="number" id="genStLat" step="0.0001" value="33.5186"></div>
+        <div><span class="small-label">Longitude</span><input type="number" id="genStLon" step="0.0001" value="-86.8104"></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Date</span><input type="date" id="genStDate"></div>
+        <div><span class="small-label">Time</span><input type="time" id="genStTime" value="21:00"></div>
+      </div>
+      <span class="small-label">Time zone at that place and date</span>
+      <select id="genStTz"></select>
+      <span class="small-label">Message</span>
+      <input type="text" id="genStTitle" maxlength="32" value="The night we met">
+      <span class="small-label">Second line</span>
+      <input type="text" id="genStSub" maxlength="56" value="">
+      <div class="row">
+        <div><span class="small-label">Style</span><select id="genStStyle"><option value="holes">Night light (star holes)</option><option value="raised">Raised stars</option></select></div>
+        <div><span class="small-label">Stars</span><select id="genStMag"><option value="4">Brightest</option><option value="4.6" selected>Classic</option><option value="5.2">Dense</option><option value="5.8">Every naked-eye star</option></select></div>
+      </div>
+      <div class="row">
+        <div><span class="small-label">Diameter (mm)</span><input type="number" id="genStSize" min="60" max="300" value="140"></div>
+        <div><span class="small-label">Plate (mm)</span><input type="number" id="genStBase" min="1.2" max="6" step="0.2" value="2.4"></div>
+      </div>
+      <label class="gen-check"><input type="checkbox" id="genStLines" checked> Constellation lines</label>
+      <p class="note">Night light: print the plate in dark PLA, then set it in front of an LED puck or a string light. Each star hole glows.</p>
+    </div>
 
     <div class="gen-form" data-gen="keychain" style="display:none;">
       <span class="small-label">Text</span>
@@ -710,6 +826,10 @@ Monitor</textarea>
     </div>
     <div class="stl-dims" id="genDims"></div>
     <div class="onetap-status" id="genStatus" role="status" aria-live="polite"></div>
+    <div class="map-guide" id="genGuide" style="display:none;"></div>
+    <div class="btn-row" id="genPartsRow" style="display:none;">
+      <button type="button" onclick="BWMapsUI.download3mf()">Download multicolour .3mf</button>
+    </div>
     <div class="btn-row">
       <button type="button" onclick="bwGenDownload('stl')">Download .stl</button>
       <button type="button" class="btn-secondary" onclick="bwGenSendSlicer()">Send to slicer</button>
@@ -719,6 +839,7 @@ Monitor</textarea>
       <button type="button" class="btn-secondary" onclick="bwGenDownload('dxf')">Download .dxf</button>
     </div>
     <button type="button" onclick="bwGenSendLaser()" id="genSendLaserBtn">Send to laser workspace</button>
+    <p class="note map-credit" id="genCredit"></p>
     <p class="note">Send to slicer opens My files with this STL on My 3D Printer. Send to laser workspace opens the same SVG in the laser importer, sized to My Laser.</p>
   </div>
 </div>
@@ -2965,15 +3086,18 @@ renderPrintPhotos();
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script src="one-tap.js"></script>
+<script src="js/bw-maps-ui.js"></script>
 <script src="js/bw-generators-ui.js"></script>
 <script src="js/bw-designs.js"></script>
 <script>
-// Open the tab named in the link (#designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
+// Open the tab named in the link (#make/terrain, #make/city, #make/stars, #designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.
 function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
   if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
   if (/^designs?(\/|$)/.test(h)) { if (typeof bwDzRoute === 'function') bwDzRoute(h); return true; }
+  const mk = h.match(/^make\/([a-z]+)$/);
+  if (mk && window.BWGenerators && BWGenerators.CATALOG.some(c => c.id === mk[1])) { setMode('generators'); bwGenOpen(mk[1]); return true; }
   let m = ['laser', 'print', 'files', 'generators', 'designs'].includes(h) ? h : null;
   if (!m && !useStored) return false;
   if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
