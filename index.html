@@ -1130,7 +1130,7 @@ function bwSyncTabs(m) {
     el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
   });
   const ls = document.getElementById('laserSafety');
-  if (ls) ls.style.display = (m === 'print' || m === 'designs') ? 'none' : 'block';
+  if (ls) ls.style.display = (m === 'print' || m === 'designs' || m === 'photo') ? 'none' : 'block';
   try { localStorage.setItem('bw-mode', m); } catch (_) {}
   // In Print the link names the printer (#ember or #ender), so a copied or reloaded link keeps it.
   const h = '#' + (m === 'print' ? printerChoice : m);

@@ -391,7 +391,7 @@ const BWPhotoUI = (function () {
   function render() {
     const cfg = BWAccount.st.cfg;
     const demo = $('p3Demo');
-    if (demo) demo.innerHTML = cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample model made from your photo\'s place in the flow. Opening your own STL, OBJ or GLB works fully.</div>' : '';
+    if (demo) demo.innerHTML = cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB works fully.</div>' : '';
     const has = !!S.prep;
     const working = !!S.job && !has;
     $('p3Step2').classList.toggle('off', !working && !has);
@@ -887,7 +887,7 @@ const BWPhotoUI = (function () {
 
   /* ----- tab ----- */
   function show() {
-    ['laserSection', 'printSection', 'generatorsSection', 'filesSection', 'designsSection'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    ['laserSection', 'printSection', 'generatorsSection', 'filesSection', 'designsSection', 'laserSafety'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     $('photoSection').style.display = 'block';
     if (typeof bwSyncTabs === 'function') bwSyncTabs('photo');
     render();
@@ -917,6 +917,9 @@ const BWPhotoUI = (function () {
     bindView();
     BWAccount.onChange(() => { if (sec.style.display !== 'none') render(); });
     BWAccount.config().then(() => { render(); resume(); });
+    // printer profiles load after this screen; refresh the machine list when they arrive
+    let tries = 0;
+    const waitProfiles = setInterval(() => { tries++; if (machines().length > 2 || tries > 40) { clearInterval(waitProfiles); renderMachine(); if (S.model) rebuild(); } }, 250);
   }
 
   return { init, show, render, setQuality, make, slice, download3mf, downloadStl, downloadGcode, emberCard, saveToFiles, openInSlicer, sendToPrinter, saveLink, rotate, resetOptions, setOptions, setMachine, state, printNow, addPhoto, _S: S, useModel, rebuild };
