@@ -2,6 +2,13 @@
 
 Phone-friendly workshop tool for common lasers and 3D printers. Free, no sign-up, files stay on the device.
 
+## Premium map prints
+- **3D Terrain Map** (`/#make/terrain`): search any place or pick a US state; real elevation from AWS Terrain Tiles (USGS 3DEP, SRTM, GMTED2010 and others). Rectangle, circle, hexagon, heart or the state's own outline. Watertight STL plus a 4-colour filament swap guide.
+- **City Street Map** (`/#make/city`): streets, water, parks and optional buildings from OpenStreetMap via the Overpass API (place search via Nominatim, one request per tap). Circle, square, hexagon or heart with a title plate. Multicolour 3MF (one part per colour), STL, and laser SVG/DXF. Credit "© OpenStreetMap contributors" (ODbL) on prints you sell.
+- **Star Map Night Light** (`/#make/stars`): the real sky for a place, date and time (stars from d3-celestial's XHIP data, BSD-3-Clause; IAU constellation lines). Star holes for a backlit plaque or raised stars, with a message plate. STL, 3MF, SVG, DXF.
+- Data files: `data/us-states.json` (us-atlas, ISC, US Census) and `data/sky.json`. Rebuild with `node scripts/build-map-data.js --us-atlas DIR --topojson DIR --celestial DIR` from the npm packages `us-atlas@3`, `topojson-client@3` and `d3-celestial@0.7.35`.
+- Landing pages for search engines: `/3d-terrain-map/`, `/3d-city-map/`, `/star-map/`. Rebuild with `node scripts/build-map-pages.js` (run it after `build-designs.js`, which rewrites the sitemap).
+
 ## Design library
 - **Designs** tab with 10,000+ free SVG designs in 28 categories (US states, animals, holidays, food, sports, fantasy and more), with search, a Solid / Line art filter and deep links (`/#designs/animals`, `/#design/<id>`).
 - Each design can go straight to the laser workspace, the **Design to 3D Badge** generator (raised badge, magnet or cut-out), the cookie cutter + stencil generator, or download as SVG.

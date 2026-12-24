@@ -50,6 +50,7 @@ function bwGenSyncQrFields() {
 }
 function bwGenParams() {
   const id = BW_GEN.id;
+  if (window.BWMapsUI && BWMapsUI.handles(id)) return BWMapsUI.params(id);
   if (id === 'keychain') return {
     text: bwGenVal('genKcText', 'MAKER'), shape: bwGenVal('genKcShape', 'pill'),
     holeD: bwGenNum('genKcHole', 5), width: bwGenNum('genKcW', 60), height: bwGenNum('genKcH', 22),
@@ -96,6 +97,7 @@ function bwGenParams() {
 function bwGenShowGallery() {
   BW_GEN.id = null;
   BW_GEN.result = null;
+  if (location.hash.indexOf('#make/') === 0 && history.replaceState) history.replaceState(null, '', '#generators');
   const gal = document.getElementById('genGallery');
   const work = document.getElementById('genWorkspace');
   if (gal) gal.style.display = 'block';
@@ -116,6 +118,10 @@ function bwGenOpen(id) {
   if (laserRow) laserRow.style.display = meta && meta.laser ? 'flex' : 'none';
   const laserSend = document.getElementById('genSendLaserBtn');
   if (laserSend) laserSend.style.display = meta && meta.laser ? 'block' : 'none';
+  if (history.replaceState && location.hash !== '#make/' + id) history.replaceState(null, '', '#make/' + id);
+  if (window.BWMapsUI) BWMapsUI.onOpen(id);
+  const credit = document.getElementById('genCredit');
+  if (credit) credit.textContent = (meta && meta.credit) || '';
   bwGenRebuild();
   if (work) work.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -163,8 +169,13 @@ async function bwGenRebuild() {
     const printer = bwGenPrinterBed();
     const laser = bwGenLaserBed();
     const ctx = { font, bedX: Math.min(printer.x, laser.x), bedY: Math.min(printer.y, laser.y) };
-    const result = BWGenerators.build(BW_GEN.id, bwGenParams(), ctx);
+    const buildId = BW_GEN.id;
+    // Let the "Building…" status paint before heavy map builds.
+    if (window.BWMapsUI && BWMapsUI.handles(buildId)) await new Promise(r => setTimeout(r, 16));
+    if (BW_GEN.id !== buildId) return;
+    const result = BWGenerators.build(buildId, bwGenParams(), ctx);
     BW_GEN.result = result;
+    const mapInfo = window.BWMapsUI ? BWMapsUI.afterBuild(buildId, result) : null;
     const note = bwGenBedNote(result);
     const dims = document.getElementById('genDims');
     if (dims) {
@@ -172,7 +183,7 @@ async function bwGenRebuild() {
       dims.className = 'stl-dims' + (note.warn ? ' stl-warn-box' : '');
     }
     bwGenDrawPreview();
-    bwGenSetStatus(note.warn ? note.text : ('Ready: ' + result.triCount + ' triangles. Download or send it into the slicer or laser workspace.'), note.warn ? 'warn' : '');
+    bwGenSetStatus(note.warn ? note.text : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles. Download or send it into the slicer' + (result.laser ? ' or laser workspace.' : '.')), note.warn ? 'warn' : '');
   } catch (e) {
     BW_GEN.result = null;
     bwGenSetStatus(e.message || String(e), 'err');
@@ -192,6 +203,7 @@ function bwGenDraw2d(cv, result) {
   const W = cv.width, H = cv.height;
   ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
   if (!result) return;
+  if (window.BWMapsUI && BWMapsUI.draw2d(cv, result)) return;
   if (result.qr) {
     const qr = result.qr, n = qr.size, quiet = 2;
     const scale = Math.min((W - 16) / (n + quiet * 2), (H - 16) / (n + quiet * 2));
@@ -269,6 +281,7 @@ function bwGenDraw3d(cv, result) {
   const triCount = verts.length / 9;
   const skip = triCount > 7000 ? Math.ceil(triCount / 7000) : 1;
   const lx = 0.45, ly = -0.55, lz = 0.7;
+  const colors = window.BWMapsUI ? BWMapsUI.triColors(result) : null;
   const drawList = [];
   for (let t = 0; t < triCount; t += skip) {
     const o = t * 9;
@@ -282,12 +295,14 @@ function bwGenDraw3d(cv, result) {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const mag = Math.hypot(nx, ny, nz) || 1;
     const ndl = Math.max(0, (nx * lx + ny * ly + nz * lz) / mag);
-    drawList.push({ pa, pb, pc, z: (pa[2] + pb[2] + pc[2]) / 3, light: Math.round(36 + ndl * 32) });
+    const item = { pa, pb, pc, z: (pa[2] + pb[2] + pc[2]) / 3, light: Math.round(36 + ndl * 32) };
+    if (colors && colors[t]) { const k = 0.5 + ndl * 0.62, c = colors[t]; item.fill = 'rgb(' + Math.min(255, c[0] * k | 0) + ',' + Math.min(255, c[1] * k | 0) + ',' + Math.min(255, c[2] * k | 0) + ')'; }
+    drawList.push(item);
   }
   drawList.sort((a, b) => a.z - b.z);
   drawList.forEach(t => {
     ctx.beginPath(); ctx.moveTo(t.pa[0], t.pa[1]); ctx.lineTo(t.pb[0], t.pb[1]); ctx.lineTo(t.pc[0], t.pc[1]); ctx.closePath();
-    ctx.fillStyle = 'hsl(36, 38%, ' + t.light + '%)';
+    ctx.fillStyle = t.fill || ('hsl(36, 38%, ' + t.light + '%)');
     ctx.fill();
   });
 }
@@ -312,7 +327,7 @@ function bwGenBindPreview() {
 async function bwGenDownload(kind) {
   const r = BW_GEN.result;
   if (!r) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
-  const base = 'bedwright-' + (BW_GEN.id || 'generator');
+  const base = (window.BWMapsUI && BWMapsUI.handles(BW_GEN.id)) ? BWMapsUI.fileBase() : 'bedwright-' + (BW_GEN.id || 'generator');
   if (kind === 'stl') await bwSaveFile(new Blob([r.stl], { type: 'model/stl' }), base + '.stl');
   else if (kind === 'svg') await bwSaveFile(r.svg, base + '.svg');
   else if (kind === 'dxf') await bwSaveFile(r.dxf, base + '.dxf');
@@ -322,7 +337,7 @@ async function bwGenSendSlicer() {
   const r = BW_GEN.result;
   if (!r || !r.stl) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
   const blob = new Blob([r.stl], { type: 'model/stl' });
-  const item = { id: typeof mfId === 'function' ? mfId() : null, name: (BWGenerators.CATALOG.find(c => c.id === BW_GEN.id) || {}).name || 'Generator', fileName: 'bedwright-' + BW_GEN.id + '.stl', kind: 'stl', machine: 'ender', created: Date.now(), blob };
+  const item = { id: typeof mfId === 'function' ? mfId() : null, name: (BWGenerators.CATALOG.find(c => c.id === BW_GEN.id) || {}).name || 'Generator', fileName: ((window.BWMapsUI && BWMapsUI.handles(BW_GEN.id)) ? BWMapsUI.fileBase() : 'bedwright-' + BW_GEN.id) + '.stl', kind: 'stl', machine: 'ender', created: Date.now(), blob };
   if (typeof setPrinter === 'function') setPrinter('ender');
   if (typeof setModeFiles === 'function') setModeFiles();
   MF.current = item;
@@ -429,7 +444,7 @@ function bwGenRenderGallery() {
   BWGenerators.CATALOG.forEach(g => {
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'photo-card gen-card';
+    card.className = 'photo-card gen-card' + (g.premium ? ' gen-premium' : '');
     card.dataset.gen = g.id;
     card.setAttribute('aria-label', g.name + ', ' + g.badge);
     card.innerHTML = '<div class="gen-thumb gen-thumb-' + g.id + '"></div><div class="label">' + g.name + '</div><div class="tap-hint">' + g.desc + '</div><div class="settings-badge">' + g.badge + '</div>';
@@ -455,9 +470,14 @@ function bwGenInit() {
   bwGenRenderGallery();
   bwGenBindPreview();
   const work = document.getElementById('genWorkspace');
+  // Inputs that load new map data rebuild on their own; place boxes wait for Find.
+  const own = new Set(['genTrArea', 'genTrState', 'genCtRadius', 'genCtBuild', 'genTrPlace', 'genCtPlace', 'genStPlace']);
+  let timer = null;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (BW_GEN.id) bwGenRebuild(); }, 220); };
   if (work) work.querySelectorAll('input, select, textarea').forEach(el => {
-    el.addEventListener('input', () => { if (BW_GEN.id) bwGenRebuild(); });
-    el.addEventListener('change', () => { if (BW_GEN.id) bwGenRebuild(); });
+    if (own.has(el.id)) return;
+    el.addEventListener('input', later);
+    el.addEventListener('change', later);
   });
 }
 

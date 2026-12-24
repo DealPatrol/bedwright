@@ -16,6 +16,7 @@ const meshLib = require('../js/bw-mesh.js');
 const qr = require('../js/bw-qr.js');
 const generators = require('../js/bw-generators.js');
 const opentype = require('../vendor/opentype.min.js');
+const maps = require('../js/bw-maps.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -513,6 +514,81 @@ async function main() {
     assert.ok(html.includes('js/bw-designs.js'));
     assert.ok(html.includes("bwDzRoute(h)"));
     assert.ok(html.includes('data-gen="badge"'));
+  });
+
+  await test('premium map makers are registered first in the generator gallery', () => {
+    const ids = generators.CATALOG.map(c => c.id);
+    assert.deepStrictEqual(ids.slice(0, 3), ['terrain', 'city', 'stars']);
+    generators.CATALOG.filter(c => c.premium).forEach(c => assert.ok(c.credit && c.credit.length > 20, c.id + ' needs a data credit'));
+  });
+
+  await test('terrain map is a watertight solid in every shape, including a US state outline', () => {
+    ['rect', 'circle', 'hexagon', 'heart'].forEach(shape => {
+      const r = generators.build('terrain', { shape, detail: 70, sizeMm: 120, reliefMm: 18, baseMm: 3 }, {});
+      const rep = meshLib.manifoldReport(r.mesh);
+      assert.ok(rep.watertight, shape + ' terrain should be watertight (' + rep.unmatched + ' open edges)');
+      assert.ok(Math.abs(r.bounds.minZ) < 1e-6 && r.bounds.maxZ <= 3 + 18 * 1.15 + 0.01);
+      assert.ok(r.colorSwaps.length === 4 && r.colorSwaps.every((s, i) => i === 0 || s.z >= r.colorSwaps[i - 1].z));
+    });
+    const states = loadJson('data/us-states.json').states;
+    assert.ok(states.length >= 50);
+    const al = states.find(s => s.name === 'Alabama');
+    let lon1 = Infinity, lat1 = Infinity, lon2 = -Infinity, lat2 = -Infinity;
+    al.rings.forEach(r => r.forEach(p => { lon1 = Math.min(lon1, p[0]); lon2 = Math.max(lon2, p[0]); lat1 = Math.min(lat1, p[1]); lat2 = Math.max(lat2, p[1]); }));
+    const t = maps.sampleTerrain(60, 90);
+    Object.assign(t, { lon1, lat1, lon2, lat2, widthM: (lon2 - lon1) * 93000, heightM: (lat2 - lat1) * 110540 });
+    const r = generators.build('terrain', { shape: 'state', stateRings: al.rings, terrain: t, detail: 90 }, {});
+    assert.ok(meshLib.manifoldReport(r.mesh).watertight, 'Alabama-shaped terrain should be watertight');
+    assert.ok(r.bounds.d > r.bounds.w, 'Alabama is taller than wide');
+  });
+
+  await test('city map turns OpenStreetMap ways into colour parts, laser file and 3MF', () => {
+    const buf = fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf'));
+    const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+    const r = generators.build('city', { title: 'SAMPLE', subtitle: '33.5186 N 86.8104 W', shape: 'circle', sizeMm: 150 }, { font });
+    const names = r.parts.map(p => p.name);
+    ['Base', 'Water', 'Parks', 'Streets', 'Text'].forEach(n => assert.ok(names.includes(n), 'missing part ' + n));
+    assert.ok(r.bounds.w <= 150.01 && r.bounds.d > 150, 'label plate sits under the map');
+    assert.ok(r.svg.includes('<svg') && r.paths.some(p => p.layer === 'cut') && r.paths.some(p => p.layer === 'engrave-fill'));
+    const zip = maps.encode3mfParts(r.parts, 'Sample');
+    return threemf.parse3mf(zip).then(m => assert.strictEqual(m.triCount, r.triCount));
+  });
+
+  await test('OpenStreetMap multipolygon ways are joined into closed rings', () => {
+    const rings = maps.joinRings([[[0, 0], [1, 0], [1, 1]], [[0, 1], [0, 0]], [[1, 1], [0, 1]]]);
+    assert.strictEqual(rings.length, 1);
+    assert.strictEqual(rings[0].length, 4);
+  });
+
+  await test('star map puts Polaris at the right height and builds a backlit plaque', () => {
+    const sky = loadJson('data/sky.json');
+    assert.ok(sky.stars.length > 3000 && sky.lines.length > 80);
+    const pr = maps.skyProject({ stars: [[37.95, 89.26, 2]], lines: [] }, { utcMs: Date.UTC(2026, 5, 1, 3), lat: 34, lon: -86.8, radius: 90, maxMag: 5 });
+    const r = Math.hypot(pr.stars[0].x, pr.stars[0].y);
+    assert.ok(Math.abs(r - 90 * (90 - 34) / 90) < 1.5, 'Polaris altitude should match latitude');
+    assert.ok(pr.stars[0].y > 0, 'Polaris is due north (top)');
+    // Sirius rises in winter evenings, not in June evenings, from Alabama.
+    const sir = [[101.29, -16.72, -1.46]];
+    assert.strictEqual(maps.skyProject({ stars: sir, lines: [] }, { utcMs: Date.UTC(2026, 0, 15, 4), lat: 33.5, lon: -86.8, radius: 60, maxMag: 5 }).stars.length, 1);
+    assert.strictEqual(maps.skyProject({ stars: sir, lines: [] }, { utcMs: Date.UTC(2026, 6, 15, 4), lat: 33.5, lon: -86.8, radius: 60, maxMag: 5 }).stars.length, 0);
+    const buf = fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf'));
+    const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+    const plaque = generators.build('stars', { sky, lat: 33.52, lon: -86.81, utcMs: Date.UTC(2026, 11, 25, 3), title: 'Our first night', subtitle: 'Birmingham, AL', style: 'holes', sizeMm: 140 }, { font });
+    assert.ok(plaque.info.stars > 150, 'expected a full sky, got ' + plaque.info.stars);
+    assert.ok(plaque.parts.some(p => p.name === 'Constellations'));
+    const raised = generators.build('stars', { sky, style: 'raised', sizeMm: 120 }, { font });
+    assert.ok(raised.parts.some(p => p.name === 'Stars'));
+  });
+
+  await test('premium map pages, data files and deep links are wired in', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    ['data-gen="terrain"', 'data-gen="city"', 'data-gen="stars"', 'js/bw-maps.js', 'js/bw-maps-ui.js', 'vendor/clipper.js', 'make\\/([a-z]+)', 'genPartsRow'].forEach(k => assert.ok(html.includes(k), 'index.html missing ' + k));
+    ['3d-terrain-map', '3d-city-map', 'star-map'].forEach(slug => {
+      const page = fs.readFileSync(path.join(root, slug, 'index.html'), 'utf8');
+      assert.ok(page.includes('<link rel="canonical" href="https://bedwright.vercel.app/' + slug + '/">'));
+      assert.ok(page.includes('/#make/'));
+      assert.ok(fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8').includes('/' + slug + '/'));
+    });
   });
 
   console.log('\n' + passed + ' checks passed');

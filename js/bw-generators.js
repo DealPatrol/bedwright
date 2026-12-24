@@ -637,11 +637,26 @@
     if (id === 'cookie') return buildCookie(params || {}, ctx);
     if (id === 'litho') return buildLithophane(params || {}, ctx);
     if (id === 'badge') return buildBadge(params || {}, ctx);
+    if (EXTRA[id]) return EXTRA[id](params || {}, ctx);
     throw new Error('Unknown generator: ' + id);
   }
 
+  // Other modules (premium map makers) add their builders here.
+  const EXTRA = {};
+  function register(meta, fn) {
+    if (!meta || !fn) return;
+    EXTRA[meta.id] = fn;
+    const at = CATALOG.findIndex(c => c.id === meta.id);
+    if (at >= 0) CATALOG[at] = meta;
+    else {
+      // Premium makers lead the gallery.
+      const firstPlain = CATALOG.findIndex(c => !c.premium);
+      CATALOG.splice(firstPlain < 0 ? CATALOG.length : firstPlain, 0, meta);
+    }
+  }
+
   const api = {
-    CATALOG, build, silhouetteGroups, flattenFontPath, placeText, sampleGray, builtinSilhouette,
+    CATALOG, build, register, finishExternal: finish, silhouetteGroups, flattenFontPath, placeText, sampleGray, builtinSilhouette,
     qrPayload, layoutItems, fingerPanel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
