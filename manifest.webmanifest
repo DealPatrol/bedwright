@@ -1,7 +1,7 @@
 {
-  "name": "Bedwright — Laser & 3D Printer G-code Maker",
+  "name": "Bedwright — Photo to 3D Print, Laser & 3D Printer Files",
   "short_name": "Bedwright",
-  "description": "Free phone-friendly G-code maker for common lasers and 3D printers, with Autodesk Ember job cards. Files stay on your device.",
+  "description": "Turn a photo into a 3D print set up for your printer, with a print helper. Plus laser and 3D printer files, 10,000+ free designs and map prints.",
   "id": "/",
   "start_url": "/?source=homescreen",
   "scope": "/",
@@ -9,16 +9,71 @@
   "orientation": "portrait",
   "background_color": "#f7f4ef",
   "theme_color": "#1a1612",
-  "categories": ["productivity", "utilities", "design"],
+  "categories": [
+    "productivity",
+    "utilities",
+    "design"
+  ],
   "icons": [
-    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Laser designs", "url": "/#laser", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Slice STL or 3MF", "url": "/#ender", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Generators", "url": "/#generators", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "My files", "url": "/#files", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] }
+    {
+      "name": "Photo to 3D",
+      "url": "/#photo",
+      "icons": [
+        {
+          "src": "/img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Ask the helper",
+      "url": "/#helper",
+      "icons": [
+        {
+          "src": "/img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Laser designs",
+      "url": "/#laser",
+      "icons": [
+        {
+          "src": "/img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Slice STL or 3MF",
+      "url": "/#ender",
+      "icons": [
+        {
+          "src": "/img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

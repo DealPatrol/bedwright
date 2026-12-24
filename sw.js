@@ -1,7 +1,7 @@
 /* Bedwright service worker: lets the app open with no signal after one visit.
    Network first, so an online visit always gets the newest version; the cache is only a fallback. */
 'use strict';
-const CACHE = 'bedwright-v7';
+const CACHE = 'bedwright-v8';
 const CORE = [
   '/',
   '/index.html',
@@ -22,6 +22,10 @@ const CORE = [
   '/data/sky.json',
   '/data/us-states.json',
   '/js/bw-designs.js',
+  '/js/bw-photo3d.js',
+  '/js/bw-photo3d-ui.js',
+  '/js/bw-helper.js',
+  '/css/bw-photo3d.css',
   '/js/bw-app.js',
   '/profiles/lasers.json',
   '/profiles/printers.json',
@@ -66,6 +70,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
   event.respondWith(
     fetch(req)
       .then((res) => {

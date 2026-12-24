@@ -3,19 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bedwright — Free 3D Terrain, City &amp; Star Map Prints + 10,000 Laser Designs</title>
-<meta name="description" content="Make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<title>Bedwright — Photo to 3D Print, Map Prints &amp; 10,000 Free Designs</title>
+<meta name="description" content="Turn a photo into a 3D print: Bedwright makes the 3D model, sizes it for your printer, adds a flat base and splits up to 4 colours, then slices it or sends it to Bambu Studio. A helper answers print questions. Also make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1a1612">
 <meta name="color-scheme" content="light">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/bw-photo3d.css">
 <script src="js/bw-profiles.js"></script>
 <script src="js/bw-export.js"></script>
 <script src="js/bw-testgrid.js"></script>
 <script src="js/bw-3mf.js"></script>
 <script src="js/bw-trace.js"></script>
 <script src="js/bw-mesh.js"></script>
+<script src="js/bw-photo3d.js"></script>
 <script src="js/bw-qr.js"></script>
 <script src="js/bw-generators.js"></script>
 <script src="vendor/clipper.js"></script>
@@ -62,6 +64,9 @@
     "In-browser STL and 3MF slicer for common FDM printers",
     "Name keychain G-code generator",
     "Parametric generators for keychains, QR plaques, tags, boxes, cookie cutters and lithophanes",
+    "Photo to 3D print with automatic sizing, flat base, stand and up to 4 filament colours",
+    "Print helper chat that sets up your printer and fixes print problems",
+    "Send G-code to OctoPrint or Klipper over Wi-Fi",
     "Autodesk Ember job cards",
     "Files stay on your device"
   ]
@@ -301,24 +306,28 @@
 
 <header class="hero">
   <h1>Bedwright <span class="free-pill">Free</span></h1>
-  <p class="sub">Laser engraving and 3D print files, made on your phone. Pick a design or bring your own, and get files that are ready to run. Works with common GRBL lasers, CO2 export workflows, FDM printers and the Autodesk Ember.</p>
+  <p class="sub">Turn a photo into a 3D print, or make laser and 3D print files on your phone. Pick a design or bring your own, and get files that are ready to run. Works with common GRBL lasers, CO2 export workflows, FDM printers and the Autodesk Ember.</p>
   <ul class="hero-points">
+    <li><strong>Photo to 3D:</strong> add a photo, pick your printer, print. Sizing, base and colours are set up for you</li>
     <li><strong>Designs:</strong> 10,000+ free silhouettes and line art in 28 categories, licensed for items you sell</li>
     <li><strong>Laser:</strong> any design, your SVGs or photos, as GRBL G-code, SVG or DXF</li>
     <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
     <li><strong>Map prints:</strong> 3D terrain maps of any place or state, city street maps and star map night lights</li>
     <li><strong>Generators:</strong> 3D badges from any design, keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
-    <li><strong>Private:</strong> no sign-up, nothing uploaded, works offline once loaded</li>
+    <li><strong>Private:</strong> no sign-up for the free tools, files stay on your device, works offline once loaded</li>
   </ul>
 </header>
 
 <nav class="mode-tabs" aria-label="Sections">
+  <button type="button" class="mode-tab mode-tab-photo" id="photoMode" onclick="setMode('photo')" aria-pressed="false">Photo to 3D</button>
   <button type="button" class="mode-tab mode-tab-designs" id="designsMode" onclick="setMode('designs')" aria-pressed="false">Designs</button>
   <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser</button>
   <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
   <button type="button" class="mode-tab" id="generatorsMode" onclick="setMode('generators')" aria-pressed="false">Generators</button>
   <button type="button" class="mode-tab" id="filesMode" onclick="setModeFiles()" aria-pressed="false">My files</button>
 </nav>
+
+<div id="photoSection" style="display:none"></div>
 
 <div id="laserSection">
   <div class="card" id="laserProfileCard">
@@ -1115,7 +1124,7 @@ let selectedPrint = null;
 let currentLaserCat = "All";
 
 function bwSyncTabs(m) {
-  [['designs','designsMode'],['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
+  [['photo','photoMode'],['designs','designsMode'],['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (!el) return;
     el.className = 'mode-tab' + (m === k ? ' active' : '');
     el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
@@ -3089,20 +3098,25 @@ renderPrintPhotos();
 <script src="js/bw-maps-ui.js"></script>
 <script src="js/bw-generators-ui.js"></script>
 <script src="js/bw-designs.js"></script>
+<script src="js/bw-photo3d-ui.js"></script>
+<script src="js/bw-helper.js"></script>
 <script>
 // Open the tab named in the link (#make/terrain, #make/city, #make/stars, #designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.
 function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
+  if (h === 'photo') { setMode('photo'); return true; }
+  if (h === 'helper') { setMode('photo'); if (window.BWHelper) BWHelper.toggle(true); return true; }
   if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
   if (/^designs?(\/|$)/.test(h)) { if (typeof bwDzRoute === 'function') bwDzRoute(h); return true; }
   const mk = h.match(/^make\/([a-z]+)$/);
   if (mk && window.BWGenerators && BWGenerators.CATALOG.some(c => c.id === mk[1])) { setMode('generators'); bwGenOpen(mk[1]); return true; }
-  let m = ['laser', 'print', 'files', 'generators', 'designs'].includes(h) ? h : null;
+  let m = ['laser', 'print', 'files', 'generators', 'designs', 'photo'].includes(h) ? h : null;
   if (!m && !useStored) return false;
   if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
-  if (!m) m = 'designs';
-  if (m === 'files') setModeFiles();
+  if (!m) m = 'photo';
+  if (m === 'photo') setMode('photo');
+  else if (m === 'files') setModeFiles();
   else if (m === 'designs') setMode('designs');
   else if (m === 'generators') setMode('generators');
   else if (m === 'print') {
