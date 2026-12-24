@@ -183,7 +183,7 @@ async function bwGenRebuild() {
       dims.className = 'stl-dims' + (note.warn ? ' stl-warn-box' : '');
     }
     bwGenDrawPreview();
-    bwGenSetStatus(note.warn ? note.text : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles. Download or send it into the slicer' + (result.laser ? ' or laser workspace.' : '.')), note.warn ? 'warn' : '');
+    bwGenSetStatus(note.warn ? ((mapInfo ? mapInfo + ' ' : '') + note.text) : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles. Download or send it into the slicer' + (result.laser ? ' or laser workspace.' : '.')), note.warn ? 'warn' : '');
   } catch (e) {
     BW_GEN.result = null;
     bwGenSetStatus(e.message || String(e), 'err');
@@ -295,11 +295,13 @@ function bwGenDraw3d(cv, result) {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const mag = Math.hypot(nx, ny, nz) || 1;
     const ndl = Math.max(0, (nx * lx + ny * ly + nz * lz) / mag);
-    const item = { pa, pb, pc, z: (pa[2] + pb[2] + pc[2]) / 3, light: Math.round(36 + ndl * 32) };
+    const item = { pa, pb, pc, z: (pa[2] + pb[2] + pc[2]) / 3, wz: (az + bz + cz) / 3, light: Math.round(36 + ndl * 32) };
     if (colors && colors[t]) { const k = 0.5 + ndl * 0.62, c = colors[t]; item.fill = 'rgb(' + Math.min(255, c[0] * k | 0) + ',' + Math.min(255, c[1] * k | 0) + ',' + Math.min(255, c[2] * k | 0) + ')'; }
     drawList.push(item);
   }
-  drawList.sort((a, b) => a.z - b.z);
+  // Stacked colour layers (maps, plaques) read best drawn bottom layer first.
+  if (result.parts && result.parts.length > 1) drawList.sort((a, b) => (a.wz - b.wz) || (a.z - b.z));
+  else drawList.sort((a, b) => a.z - b.z);
   drawList.forEach(t => {
     ctx.beginPath(); ctx.moveTo(t.pa[0], t.pa[1]); ctx.lineTo(t.pb[0], t.pb[1]); ctx.lineTo(t.pc[0], t.pc[1]); ctx.closePath();
     ctx.fillStyle = t.fill || ('hsl(36, 38%, ' + t.light + '%)');

@@ -40,14 +40,17 @@ var BWMapsUI = window.BWMapsUI = (function () {
       const lat = parseFloat(coord[1]), lon = parseFloat(coord[2]);
       if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon, name: coordText(lat, lon), bbox: null };
     }
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q);
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' + encodeURIComponent(q);
     let res;
     try { res = await fetch(url, { headers: { Accept: 'application/json' } }); }
     catch (e) { res = null; }
     if (res && res.ok) {
       const list = await res.json();
       if (list && list[0]) {
-        const r = list[0];
+        // "Cullman, Alabama" should mean the town, not the county of the same name.
+        const wantsArea = /\b(county|parish|state|province|country|region)\b/i.test(q);
+        const big = ['county', 'state', 'country', 'region', 'province', 'state_district'];
+        const r = (!wantsArea && list.find(x => !big.includes(x.addresstype))) || list[0];
         const bb = r.boundingbox ? r.boundingbox.map(parseFloat) : null;
         return { lat: parseFloat(r.lat), lon: parseFloat(r.lon), name: shortName(r.display_name), full: r.display_name, bbox: bb ? { lat1: bb[0], lat2: bb[1], lon1: bb[2], lon2: bb[3] } : null };
       }
@@ -84,6 +87,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
       } else if (id === 'stars') {
         if ($('genStLat')) $('genStLat').value = pl.lat.toFixed(4);
         if ($('genStLon')) $('genStLon').value = pl.lon.toFixed(4);
+        setStarTz();
         autoStarSubtitle();
         if (typeof bwGenRebuild === 'function') bwGenRebuild();
       }
@@ -325,10 +329,27 @@ var BWMapsUI = window.BWMapsUI = (function () {
       sel.appendChild(o);
     }
   }
+  // Best guess at the local clock for a place and date: solar zone, plus US daylight saving time.
+  // People can change it, since real zone lines follow borders.
   function starTzDefault() {
+    const lat = numv('genStLat', DEFAULTS.stars.lat), lon = numv('genStLon', DEFAULTS.stars.lon);
+    let tz = Math.round(lon / 15);
     const d = val('genStDate', '') || new Date().toISOString().slice(0, 10);
-    const local = new Date(d + 'T' + (val('genStTime', '21:00') || '21:00'));
-    return isFinite(local.getTime()) ? -local.getTimezoneOffset() / 60 : 0;
+    const m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const inUS = lat > 24 && lat < 50 && lon > -125 && lon < -66;
+    if (inUS && m) {
+      const y = +m[1];
+      const nthSunday = (month, n) => { const first = new Date(Date.UTC(y, month, 1)).getUTCDay(); return 1 + ((7 - first) % 7) + (n - 1) * 7; };
+      const day = Date.UTC(y, +m[2] - 1, +m[3]);
+      const start = Date.UTC(y, 2, nthSunday(2, 2)), end = Date.UTC(y, 10, nthSunday(10, 1));
+      const arizona = lat > 31 && lat < 37.1 && lon > -114.9 && lon < -109;
+      if (day >= start && day < end && !arizona) tz += 1;
+    }
+    return Math.max(-12, Math.min(14, tz));
+  }
+  function setStarTz() {
+    const sel = $('genStTz');
+    if (sel && !sel.dataset.set) sel.value = String(starTzDefault());
   }
   function starUtcMs() {
     const d = val('genStDate', '') || new Date().toISOString().slice(0, 10);
@@ -397,7 +418,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
     } else if (id === 'stars') {
       tzOptions();
       if ($('genStDate') && !$('genStDate').value) $('genStDate').value = new Date().toISOString().slice(0, 10);
-      if ($('genStTz') && !$('genStTz').dataset.set) $('genStTz').value = String(starTzDefault());
+      setStarTz();
       autoStarSubtitle();
       if (!S.sky) loadSky().then(() => { if (typeof bwGenRebuild === 'function') bwGenRebuild(); }).catch(e => bwGenSetStatus(e.message, 'err'));
     }
@@ -524,7 +545,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
     on('genCtTitle', 'input', () => { S.ctTitleEdited = true; });
     on('genCtSub', 'input', () => { S.ctSubEdited = true; });
     on('genStSub', 'input', () => { S.stSubEdited = true; });
-    on('genStDate', 'change', autoStarSubtitle);
+    on('genStDate', 'change', () => { setStarTz(); autoStarSubtitle(); });
     on('genStTz', 'change', () => { $('genStTz').dataset.set = '1'; });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
