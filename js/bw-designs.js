@@ -286,7 +286,7 @@ async function bwDzDownload() {
 }
 
 function bwDzShow() {
-  ['laserSection', 'printSection', 'generatorsSection', 'filesSection'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  ['photoSection', 'laserSection', 'printSection', 'generatorsSection', 'filesSection'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
   document.getElementById('designsSection').style.display = 'block';
   if (typeof bwSyncTabs === 'function') bwSyncTabs('designs');
   return bwDzLoad().then(ix => {

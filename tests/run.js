@@ -615,6 +615,163 @@ async function main() {
     assert.ok(city.parts.some(p => p.name === 'Streets'));
   });
 
+  /* ---------- Photo to 3D ---------- */
+  const photo = require('../js/bw-photo3d.js');
+  const snowObj = fs.readFileSync(path.join(root, 'demo/snowman.obj'));
+  const snowSampler = (u, v) => { const z = (1 - v) * 95; if (z >= 76.5) return [29, 29, 31]; if (z >= 57 && z <= 61) return [214, 40, 40]; return [244, 246, 251]; };
+
+  await test('photo model: demo OBJ reads with UVs', () => {
+    const m = photo.parseAny(snowObj, 'snowman.obj');
+    assert.ok(m.count > 10000 && m.uv);
+  });
+
+  await test('photo model: sized, flat base, stand, watertight, outward faces', () => {
+    const m = photo.parseAny(snowObj, 'snowman.obj');
+    const prep = photo.prepare(m, photo.triColors(m, snowSampler), { heightMm: 80, bed: { x: 256, y: 256, z: 256 } });
+    assert.ok(Math.abs(prep.size.z - 80) < 4, 'height ' + prep.size.z);
+    assert.ok(prep.flat && prep.stand, 'flat base and stand');
+    const b = photo.bounds(prep.pos);
+    assert.ok(Math.abs(b.minZ) < 1e-3, 'sits on the bed');
+    assert.strictEqual(photo.printCheck(prep).openEdges, 0);
+    let vol = 0; const p = prep.pos;
+    for (let o = 0; o < p.length; o += 9) vol += (p[o] * (p[o + 4] * p[o + 8] - p[o + 5] * p[o + 7]) - p[o + 1] * (p[o + 3] * p[o + 8] - p[o + 5] * p[o + 6]) + p[o + 2] * (p[o + 3] * p[o + 7] - p[o + 4] * p[o + 6])) / 6;
+    assert.ok(vol > 1000, 'positive volume ' + vol);
+  });
+
+  await test('photo model: shrinks to fit a small printer and the Ember', () => {
+    const m = photo.parseAny(snowObj, 'snowman.obj');
+    const prep = photo.prepare(m, photo.triColors(m, snowSampler), { heightMm: 200, bed: { x: 64, y: 40, z: 134 }, stand: 'off' });
+    assert.ok(prep.size.x <= 64 && prep.size.y <= 40 && prep.size.z <= 134, JSON.stringify(prep.size));
+    assert.ok(prep.notes.some(n => /smaller/.test(n)));
+  });
+
+  await test('photo model: 3 colours found and painted 3MF reads back', async () => {
+    const m = photo.parseAny(snowObj, 'snowman.obj');
+    const prep = photo.prepare(m, photo.triColors(m, snowSampler), { heightMm: 80, bed: { x: 256, y: 256, z: 256 } });
+    const q = photo.quantize(prep, 3);
+    assert.strictEqual(q.k, 3);
+    assert.ok(/^#f/.test(q.palette[0]), 'white is filament 1: ' + q.palette);
+    const z = photo.to3mf(prep, q, 'Snowman');
+    const xml = new TextDecoder().decode(z);
+    assert.ok(xml.includes('paint_color="8"') && xml.includes('paint_color="0C"'));
+    const back = await threemf.parse3mf(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength));
+    assert.ok(back.triCount > 10000 || (back.verts && back.verts.length > 90000));
+    assert.strictEqual(photo.toStl(prep).length, 84 + prep.count * 50);
+  });
+
+  await test('photo model: one colour has no paint marks', () => {
+    const m = photo.parseAny(snowObj, 'snowman.obj');
+    const prep = photo.prepare(m, photo.triColors(m, snowSampler), { heightMm: 60, bed: { x: 220, y: 220, z: 250 } });
+    const xml = new TextDecoder().decode(photo.to3mf(prep, photo.quantize(prep, 1), 'One'));
+    assert.ok(!xml.includes('paint_color'));
+  });
+
+  await test('photo model: GLB with node transform and vertex colour', () => {
+    // one red triangle, scaled x2 by its node
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const bin = Buffer.from(pos.buffer);
+    const gltf = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, scale: [2, 2, 2] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }], materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1] } }],
+      buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: bin.length }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }] };
+    let js = Buffer.from(JSON.stringify(gltf)); while (js.length % 4) js = Buffer.concat([js, Buffer.from(' ')]);
+    const head = Buffer.alloc(12); head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + js.length + 8 + bin.length, 8);
+    const ch = (len, type) => { const b = Buffer.alloc(8); b.writeUInt32LE(len, 0); b.writeUInt32LE(type, 4); return b; };
+    const glb = Buffer.concat([head, ch(js.length, 0x4E4F534A), js, ch(bin.length, 0x004E4942), bin]);
+    const m = photo.parseAny(new Uint8Array(glb), 'x.glb');
+    assert.strictEqual(m.count, 1);
+    assert.strictEqual(m.pos[3], 2);
+    assert.strictEqual(m.col[0], 255);
+  });
+
+  await test('photo model: cut keeps a closed cube closed', () => {
+    const cube = new meshLib.Mesh();
+    meshLib.box(cube, -10, -10, 0, 20, 20, 20);
+    const pos = new Float32Array(meshLib.vertsForPreview(cube));
+    const prep = photo.prepare({ pos, uv: null, col: null, count: pos.length / 9, zUp: true }, new Uint8Array(pos.length / 3).fill(200), { heightMm: 20, bed: { x: 200, y: 200, z: 200 }, stand: 'off' });
+    assert.ok(prep.flat);
+    assert.strictEqual(photo.printCheck(prep).openEdges, 0);
+    assert.ok(Math.abs(prep.footprint - 400) < 1, 'footprint ' + prep.footprint);
+  });
+
+  await test('picture plaque: background removed, closed solid, colours kept', () => {
+    const w = 40, h = 30, px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      let c = [255, 255, 255];
+      if (x > 8 && x < 32 && y > 6 && y < 24) c = x < 20 ? [150, 30, 30] : [60, 90, 160];
+      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+    }
+    const m = photo.buildPlaque(px, w, h, { widthMm: 100 });
+    assert.ok(m.kept > 0.3 && m.kept < 0.45, 'kept ' + m.kept);
+    const prep = photo.prepare(m, m.col, { widthMm: 100, bed: { x: 220, y: 220, z: 250 } });
+    assert.ok(Math.abs(prep.size.x - 100) < 0.5, 'width ' + prep.size.x);
+    assert.ok(prep.size.z < 4, 'thin plaque');
+    assert.strictEqual(photo.printCheck(prep).openEdges, 0);
+    const q = photo.quantize(prep, 2);
+    assert.strictEqual(q.k, 2);
+  });
+
+  await test('machine kinds and default colours', () => {
+    const p = name => printers.profiles.find(x => x.id === name);
+    const bambu = printers.profiles.find(x => /bambu/i.test(x.brand || x.name));
+    assert.strictEqual(photo.machineKind(bambu), 'bambu');
+    assert.strictEqual(photo.defaultColors(bambu), 4);
+    assert.strictEqual(photo.machineKind(p('ender-3')), 'fdm');
+    assert.strictEqual(photo.machineKind({ id: 'ember', name: 'Autodesk Ember' }), 'resin');
+  });
+
+  /* ---------- Server functions ---------- */
+  const url = require('url');
+  const lib = await import(url.pathToFileURL(path.join(root, 'api/_lib.mjs')).href);
+  await test('server prices match the app', () => {
+    assert.strictEqual(lib.PRICING.quality.standard.tokens, photo.PRICING.quality.standard.tokens);
+    assert.strictEqual(lib.PRICING.quality.detailed.tokens, photo.PRICING.quality.detailed.tokens);
+    assert.deepStrictEqual(lib.PRICING.packs.map(p => [p.id, p.tokens, p.cents]), photo.PRICING.packs.map(p => [p.id, p.tokens, p.cents]));
+    lib.PRICING.packs.forEach(p => assert.ok(p.cents / p.tokens * lib.PRICING.quality.standard.tokens / 100 > lib.PRICING.quality.standard.costUsd * 2, 'margin on ' + p.id));
+  });
+
+  await test('server: config reports demo mode with no keys', async () => {
+    const cfg = await import(url.pathToFileURL(path.join(root, 'api/config.mjs')).href);
+    const r = await cfg.GET(new Request('https://x.test/api/config'));
+    const j = await r.json();
+    assert.strictEqual(j.demo, true);
+    assert.strictEqual(j.features.auth, false);
+  });
+
+  await test('server: paid endpoints refuse without keys', async () => {
+    for (const f of ['generate', 'checkout', 'agent']) {
+      const m = await import(url.pathToFileURL(path.join(root, 'api/' + f + '.mjs')).href);
+      const r = await m.POST(new Request('https://x.test/api/' + f, { method: 'POST', body: '{}' }));
+      assert.strictEqual(r.status, 503, f);
+    }
+  });
+
+  await test('server: Stripe signature check', async () => {
+    const { verifyStripe } = await import(url.pathToFileURL(path.join(root, 'api/stripe-webhook.mjs')).href);
+    const crypto = require('crypto');
+    const raw = '{"id":"evt_1"}', t = 1700000000;
+    const sig = crypto.createHmac('sha256', 'whsec_test').update(t + '.' + raw).digest('hex');
+    assert.ok(verifyStripe(raw, 't=' + t + ',v1=' + sig, 'whsec_test', t + 10));
+    assert.ok(!verifyStripe(raw + ' ', 't=' + t + ',v1=' + sig, 'whsec_test', t + 10));
+    assert.ok(!verifyStripe(raw, 't=' + t + ',v1=' + sig, 'whsec_test', t + 1000));
+  });
+
+  await test('server: 3D service answers become one model link', async () => {
+    const { normalize } = await import(url.pathToFileURL(path.join(root, 'api/job.mjs')).href);
+    const h = normalize({ model_glb: { url: 'https://v3.fal.media/a/model.obj', file_name: 'model.obj' }, texture: { url: 'https://v3.fal.media/a/t.png' }, model_urls: { obj: { url: 'https://v3.fal.media/a/model.obj' }, texture: { url: 'https://v3.fal.media/a/t.png' } } });
+    assert.deepStrictEqual([h.format, h.textureUrl], ['obj', 'https://v3.fal.media/a/t.png']);
+    const t = normalize({ model_mesh: { url: 'https://v3.fal.media/b/m.glb', file_name: 'm.glb' }, model_urls: {} });
+    assert.deepStrictEqual([t.format, t.modelUrl], ['glb', 'https://v3.fal.media/b/m.glb']);
+  });
+
+  await test('helper tools are strict and small', async () => {
+    const agent = await import(url.pathToFileURL(path.join(root, 'api/agent.mjs')).href);
+    assert.ok(agent.TOOLS.length >= 5);
+    agent.TOOLS.forEach(t => assert.strictEqual(t.input_schema.additionalProperties, false, t.name));
+    assert.ok(agent.SYSTEM.includes('10 tokens'));
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 

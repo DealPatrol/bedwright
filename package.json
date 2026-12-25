@@ -1,8 +1,14 @@
 {
   "name": "bedwright",
   "private": true,
-  "description": "Static offline PWA for laser and 3D printer G-code",
+  "description": "Bedwright: photo to 3D print, laser and 3D printer files, with a helper and tokens",
   "scripts": {
     "test": "node tests/run.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

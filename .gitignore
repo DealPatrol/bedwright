@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.log
 .netlify
+www/
+ios/App/Pods/

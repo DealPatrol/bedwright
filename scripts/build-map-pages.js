@@ -10,6 +10,32 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 const PAGES = [
   {
+    slug: 'photo-to-3d-print', app: '/#photo',
+    offers: { '@type': 'AggregateOffer', lowPrice: '0', highPrice: '29.99', priceCurrency: 'USD', offerCount: 4 },
+    footer: 'Free tools need no sign-up and build every file on your device. Photo to 3D uses tokens, with free tokens for new accounts.',
+    title: 'Photo to 3D Print: Turn Any Photo Into a Printable 3D Model | Bedwright',
+    desc: 'Add one photo and Bedwright makes a 3D model, sizes it for your printer, flattens the base, adds a stand and splits up to 4 filament colours. Slice on your phone, send to OctoPrint or Klipper, or open in Bambu Studio. No subscription.',
+    h1: 'Turn a photo into a 3D print',
+    lead: 'Snap your pet, a toy or a gift idea. Bedwright builds the 3D model, then does the fiddly part for you: the right size for your printer, a flat bottom, a stand if it would tip, and colours matched to your filament slots.',
+    cta: 'Make a model from a photo',
+    bullets: [
+      ['One photo is enough', 'Take it with your phone camera or pick one from your library. No modelling skills needed.'],
+      ['Set up for your printer', 'Bedwright reads your printer\'s bed size, scales the model to fit, flattens the base and checks that it is a closed solid.'],
+      ['Up to 4 colours', 'For Bambu Lab printers with an AMS, the 3MF comes with each part painted to filament 1 to 4. It also opens in PrusaSlicer and OrcaSlicer.'],
+      ['Print from your phone', 'Slice for Creality, Prusa, Elegoo, Anycubic or Voron printers and send over Wi-Fi to OctoPrint or Klipper. Resin users get an STL and an Ember job card.'],
+      ['A helper you can ask', 'The built-in helper changes the size or colours for you, picks settings for your printer and fixes common print problems.'],
+      ['No subscription', 'Pay only for the models you make with tokens that never expire. Sizing, repair, colours and slicing are free, and a failed model refunds its tokens.']
+    ],
+    steps: ['Add a photo of one object on a plain background.', 'Wait a minute or two while the 3D model is made.', 'Check the preview. Change the size or colours if you like.', 'Pick your printer and press print, or download the 3MF.'],
+    faq: [
+      ['What photos work best?', 'One object that fills most of the picture, on a plain background with good light, seen from the front. Pets, toys, figurines, vases and keepsakes work best.'],
+      ['How much does it cost?', 'A Standard model is 10 tokens and a Detailed model is 15. New accounts get 10 free tokens. Packs start at 50 tokens for $4.99, with no subscription.'],
+      ['Which printers does it work with?', 'Any FDM printer that takes G-code, including Creality Ender, Prusa, Elegoo Neptune, Anycubic Kobra and Voron, Bambu Lab printers through Bambu Studio or Bambu Handy, and the Autodesk Ember resin printer.'],
+      ['Can it print in more than one colour?', 'Yes. On a printer with an AMS or another multi-material unit, Bedwright groups the model\'s colours into up to 4 filaments and paints them in the 3MF.'],
+      ['Will it need supports?', 'Models with parts that hang in the air do. Bedwright tells you when, and the 3MF opens in your slicer with supports one click away.']
+    ]
+  },
+  {
     slug: '3d-terrain-map', gen: 'terrain',
     title: 'Free 3D Terrain Map STL Generator for Any Place or US State | Bedwright',
     desc: 'Turn any mountain, lake, national park or US state into a 3D-printable relief map. Real elevation data, circle, hexagon, heart or state shape, and a 4-colour filament swap guide. Free STL, no sign-up.',
@@ -76,9 +102,9 @@ const PAGES = [
 
 function page(p) {
   const url = SITE + '/' + p.slug + '/';
-  const app = '/#make/' + p.gen;
+  const app = p.app || '/#make/' + p.gen;
   const jsonld = [
-    { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Bedwright ' + p.h1, url, applicationCategory: 'DesignApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, description: p.desc },
+    { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Bedwright ' + p.h1, url, applicationCategory: 'DesignApplication', operatingSystem: 'Any (web browser)', offers: p.offers || { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, description: p.desc },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }
   ];
   const others = PAGES.filter(o => o !== p).map(o => '<a href="/' + o.slug + '/">' + esc(o.cta) + '</a>').join('');
@@ -107,7 +133,7 @@ function page(p) {
 <main>
 <h1>${esc(p.h1)}</h1>
 <p class="lead">${esc(p.lead)}</p>
-<a class="hero-cta" href="${app}">${esc(p.cta)}, free</a>
+<a class="hero-cta" href="${app}">${esc(p.cta)}${p.offers ? '' : ', free'}</a>
 <div class="feat">${p.bullets.map(([b, t]) => '<div><b>' + esc(b) + '</b>' + esc(t) + '</div>').join('')}</div>
 <h2>How it works</h2>
 <ol class="steps">${p.steps.map(s => '<li>' + esc(s) + '</li>').join('')}</ol>
@@ -115,7 +141,7 @@ function page(p) {
 <div class="faq">${p.faq.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('')}</div>
 <div class="chips">${others}<a href="/designs/">10,000+ free designs</a></div>
 </main>
-<footer>Bedwright is free, needs no sign-up, and builds every file on your device. <a href="/">Open the app</a></footer>
+<footer>${esc(p.footer || 'Bedwright is free, needs no sign-up, and builds every file on your device.')} <a href="/">Open the app</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></footer>
 </body>
 </html>
 `;

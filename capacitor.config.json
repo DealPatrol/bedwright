@@ -1,0 +1,12 @@
+{
+  "appId": "app.bedwright.ios",
+  "appName": "Bedwright",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  },
+  "ios": {
+    "contentInset": "always",
+    "scheme": "Bedwright"
+  }
+}
