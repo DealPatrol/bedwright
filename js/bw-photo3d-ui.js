@@ -401,9 +401,10 @@ const BWPhotoUI = (function () {
     const stage = has ? 3 : (working ? 1 : 0);
     for (let i = 0; i < 4; i++) flow[i].className = i < stage ? 'done' : (i === stage ? 'on' : '');
     if (has) { flow[2].className = 'on'; flow[3].className = 'on'; }
-    $('p3Make').disabled = !S.photo || working;
+    const demoMode = !!(cfg && cfg.demo);
+    $('p3Make').disabled = (!S.photo && !demoMode) || working;
     const cost = P.PRICING.quality[S.quality].tokens;
-    $('p3Make').textContent = working ? 'Making your model…' : (cfg && cfg.demo ? 'Make my 3D model (demo)' : 'Make my 3D model · ' + cost + ' tokens');
+    $('p3Make').textContent = working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : 'Make my 3D model · ' + cost + ' tokens');
     $('p3QStd').className = S.quality === 'standard' ? 'on' : '';
     $('p3QDet').className = S.quality === 'detailed' ? 'on' : '';
     $('p3QNote').textContent = P.PRICING.quality[S.quality].note;
@@ -519,7 +520,7 @@ const BWPhotoUI = (function () {
   /* ----- step 2: make the model ----- */
   async function make() {
     const cfg = await BWAccount.config();
-    if (!S.photo) { $('p3File').click(); return; }
+    if (!S.photo && !cfg.demo) { $('p3File').click(); return; }
     S.prep = null; S.gcode = null; S.model = null;
     S.startedAt = Date.now();
     if (cfg.demo) {
