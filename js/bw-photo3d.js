@@ -214,6 +214,114 @@
     return parseObj(new TextDecoder().decode(u8));
   }
 
+
+  /* ---------- Colour picture plaque (free, no AI) ---------- */
+  // Turns a picture into a raised, painted plaque: the background is dropped, each pixel becomes a
+  // little column (taller where the picture is darker), and the colours are painted for AMS printers.
+  // rgba: Uint8ClampedArray (w*h*4). Returns a z-up model in millimetres, sized to widthMm.
+  function buildPlaque(rgba, w, h, opts) {
+    opts = opts || {};
+    const widthMm = opts.widthMm || 120;
+    const baseMm = opts.baseMm == null ? 2 : opts.baseMm;
+    const reliefMm = opts.reliefMm == null ? 1.2 : opts.reliefMm;
+    const cell = widthMm / w;
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) lum[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+    // background: flood fill from the border through pixels close to the border colour or near white
+    const keep = new Uint8Array(w * h).fill(1);
+    if (opts.removeBg !== false) {
+      const corners = [0, w - 1, (h - 1) * w, h * w - 1].map(i => [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]);
+      const bgLike = i => {
+        const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], a = rgba[i * 4 + 3];
+        if (a < 40) return true;
+        if (lum[i] > 0.9 && Math.max(r, g, b) - Math.min(r, g, b) < 28) return true;
+        return corners.some(c => Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - b) < 36);
+      };
+      const stack = [];
+      for (let x = 0; x < w; x++) { stack.push(x, (h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
+      while (stack.length) {
+        const i = stack.pop();
+        if (!keep[i] || !bgLike(i)) continue;
+        keep[i] = 0;
+        const x = i % w, y = (i / w) | 0;
+        if (x > 0) stack.push(i - 1);
+        if (x < w - 1) stack.push(i + 1);
+        if (y > 0) stack.push(i - w);
+        if (y < h - 1) stack.push(i + w);
+      }
+      // drop specks: keep only pieces with at least 1% of the kept area
+      const label = new Int32Array(w * h).fill(-1), sizes = [];
+      for (let i = 0; i < w * h; i++) {
+        if (!keep[i] || label[i] >= 0) continue;
+        const id = sizes.length; let n = 0; const st = [i]; label[i] = id;
+        while (st.length) {
+          const j = st.pop(); n++;
+          const x = j % w, y = (j / w) | 0;
+          const nb = [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1];
+          nb.forEach(k => { if (k >= 0 && keep[k] && label[k] < 0) { label[k] = id; st.push(k); } });
+        }
+        sizes.push(n);
+      }
+      const total = sizes.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < w * h; i++) if (keep[i] && sizes[label[i]] < total * 0.01) keep[i] = 0;
+    }
+    // height per pixel, lightly smoothed so the surface is not noisy
+    const hgt = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!keep[i]) continue;
+      let s = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !keep[yy * w + xx]) continue;
+        s += lum[yy * w + xx]; n++;
+      }
+      hgt[i] = baseMm + reliefMm * (1 - s / n);
+    }
+    // one continuous surface: corner heights are the average of the kept pixels around them, so the
+    // plaque is a single closed solid (flat back, walls around the outline)
+    const cw = w + 1;
+    const ch = new Float32Array(cw * (h + 1));
+    for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {
+      let s = 0, n = 0;
+      for (let dy = -1; dy <= 0; dy++) for (let dx = -1; dx <= 0; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !keep[yy * w + xx]) continue;
+        s += hgt[yy * w + xx]; n++;
+      }
+      ch[y * cw + x] = n ? s / n : baseMm;
+    }
+    const top = [], topC = [], rest = [], restC = [];
+    const X = x => x * cell, Y = y => (h - y) * cell;
+    const P3 = (x, y) => [X(x), Y(y), ch[y * cw + x]];
+    const B3 = (x, y) => [X(x), Y(y), 0];
+    const col = i => [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]];
+    const tri = (arr, carr, a, b, c, cc) => { arr.push(...a, ...b, ...c); carr.push(...cc); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!keep[i]) continue;
+      const c = col(i);
+      // image row y runs downwards; model y runs upwards, so (x, y+1) is the lower-left corner
+      const ll = P3(x, y + 1), lr = P3(x + 1, y + 1), ur = P3(x + 1, y), ul = P3(x, y);
+      tri(top, topC, ll, lr, ur, c); tri(top, topC, ll, ur, ul, c);
+      const bll = B3(x, y + 1), blr = B3(x + 1, y + 1), bur = B3(x + 1, y), bul = B3(x, y);
+      tri(rest, restC, bll, bur, blr, c); tri(rest, restC, bll, bul, bur, c);
+      const open = (nx, ny) => nx < 0 || ny < 0 || nx >= w || ny >= h || !keep[ny * w + nx];
+      if (open(x - 1, y)) { tri(rest, restC, bll, ll, ul, c); tri(rest, restC, bll, ul, bul, c); }
+      if (open(x + 1, y)) { tri(rest, restC, blr, bur, ur, c); tri(rest, restC, blr, ur, lr, c); }
+      if (open(x, y + 1)) { tri(rest, restC, bll, blr, lr, c); tri(rest, restC, bll, lr, ll, c); }
+      if (open(x, y - 1)) { tri(rest, restC, bul, ul, ur, c); tri(rest, restC, bul, ur, bur, c); }
+    }
+    if (!top.length) throw new Error('Nothing was left after removing the background. Try a photo with a plainer background.');
+    const pos = new Float32Array(top.length + rest.length); pos.set(top); pos.set(rest, top.length);
+    const cc = new Uint8Array(topC.length + restC.length); cc.set(topC); cc.set(restC, topC.length);
+    const m = makeModel(pos, null, cc);
+    m.zUp = true; m.plaque = true; m.topTris = top.length / 9;
+    m.kept = keep.reduce((a, b) => a + b, 0) / (w * h);
+    return m;
+  }
+
   /* ---------- Colour per triangle ---------- */
   // sampler(u, v) -> [r, g, b] with v measured from the top of the texture image.
   function triColors(model, sampler) {
@@ -352,17 +460,27 @@
     rotate(pos, 'x', opts.rotX); rotate(pos, 'y', opts.rotY); rotate(pos, 'z', opts.rotZ);
     let b = bounds(pos);
     if (!(b.z > 0) && !(b.x > 0)) throw new Error('This model is flat or empty.');
-    const wantH = Math.max(5, opts.heightMm || 80);
-    let scale = wantH / (b.z || b.x);
     const notes = [];
-    const fit = Math.min((bed.x * 0.9) / (b.x * scale || 1), (bed.y * 0.9) / (b.y * scale || 1), (bed.z * 0.95) / (b.z * scale || 1));
-    if (fit < 1) { scale *= fit; notes.push('Made smaller to fit your printer.'); }
+    let scale, zScale;
+    if (model.plaque) {
+      // a plaque keeps its thickness; only its width changes
+      scale = Math.max(10, opts.widthMm || 120) / Math.max(b.x, b.y);
+      const fitP = Math.min((bed.x * 0.92) / (b.x * scale), (bed.y * 0.92) / (b.y * scale));
+      if (fitP < 1) { scale *= fitP; notes.push('Made smaller to fit your printer.'); }
+      zScale = 1;
+    } else {
+      const wantH = Math.max(5, opts.heightMm || 80);
+      scale = wantH / (b.z || b.x);
+      const fit = Math.min((bed.x * 0.9) / (b.x * scale || 1), (bed.y * 0.9) / (b.y * scale || 1), (bed.z * 0.95) / (b.z * scale || 1));
+      if (fit < 1) { scale *= fit; notes.push('Made smaller to fit your printer.'); }
+      zScale = scale;
+    }
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    for (let i = 0; i < pos.length; i += 3) { pos[i] = (pos[i] - cx) * scale; pos[i + 1] = (pos[i + 1] - cy) * scale; pos[i + 2] = (pos[i + 2] - b.minZ) * scale; }
+    for (let i = 0; i < pos.length; i += 3) { pos[i] = (pos[i] - cx) * scale; pos[i + 1] = (pos[i + 1] - cy) * scale; pos[i + 2] = (pos[i + 2] - b.minZ) * zScale; }
     b = bounds(pos);
     let P = pos, C = colors;
     let footprint = 0, flat = false;
-    if (opts.flatBase !== false) {
+    if (opts.flatBase !== false && !model.plaque) {
       const cz = Math.max(0.4, Math.min(b.z * 0.025, 3));
       const cut = cutBelow(pos, colors, cz);
       const loops = stitch(cut.segs);
@@ -385,7 +503,7 @@
     }
     b = bounds(P);
     const boxArea = Math.max(1, b.x * b.y);
-    const standMode = opts.stand || 'auto';
+    const standMode = model.plaque ? 'off' : (opts.stand || 'auto');
     const needStand = standMode === 'on' || (standMode === 'auto' && (!flat || footprint < boxArea * 0.18) && b.z > 25);
     let stand = null;
     if (needStand) {
@@ -402,8 +520,9 @@
       notes.push(standMode === 'auto' ? 'Added a round stand so it will not tip over.' : 'Added a round stand.');
     }
     const fb = bounds(P);
+    if (model.plaque) { flat = true; notes.push('Flat back, background removed, raised where the picture is darker.'); }
     return {
-      pos: P, colors: C, count: P.length / 9, scale,
+      pos: P, colors: C, count: P.length / 9, scale, plaque: !!model.plaque, topTris: model.plaque ? model.topTris : 0,
       size: { x: fb.x, y: fb.y, z: fb.z }, stand, flat, footprint, notes, bed
     };
   }
@@ -439,39 +558,48 @@
       const c = dominantColor(col);
       return { index: idx, palette: [hex(c)], k: 1 };
     }
+    const lab = toLab(col);
     const step = Math.max(1, Math.floor(n / 30000));
     const sample = [];
     for (let t = 0; t < n; t += step) sample.push(t);
-    const centers = [dominantColor(col)];
+    const dom = dominantColor(col);
+    let start = 0, best = Infinity;
+    sample.forEach(t => { const d = dist2(col, t, dom); if (d < best) { best = d; start = t; } });
+    const centers = [[lab[start * 3], lab[start * 3 + 1], lab[start * 3 + 2]]];
     while (centers.length < k) {
       let far = -1, fd = -1;
       sample.forEach(t => {
         let d = Infinity;
-        centers.forEach(c => { d = Math.min(d, dist2(col, t, c)); });
+        centers.forEach(c => { d = Math.min(d, dist2(lab, t, c)); });
         d *= Math.sqrt(area[t] + 1e-6);
         if (d > fd) { fd = d; far = t; }
       });
       if (far < 0 || fd <= 0) break;
-      centers.push([col[far * 3], col[far * 3 + 1], col[far * 3 + 2]]);
+      centers.push([lab[far * 3], lab[far * 3 + 1], lab[far * 3 + 2]]);
     }
-    for (let it = 0; it < 10; it++) {
+    for (let it = 0; it < 12; it++) {
       const sum = centers.map(() => [0, 0, 0, 0]);
       sample.forEach(t => {
-        const c = nearest(centers, col, t);
+        const c = nearest(centers, lab, t);
         const w = area[t] + 1e-6;
-        sum[c][0] += col[t * 3] * w; sum[c][1] += col[t * 3 + 1] * w; sum[c][2] += col[t * 3 + 2] * w; sum[c][3] += w;
+        sum[c][0] += lab[t * 3] * w; sum[c][1] += lab[t * 3 + 1] * w; sum[c][2] += lab[t * 3 + 2] * w; sum[c][3] += w;
       });
-      sum.forEach((s, i) => { if (s[3] > 0) centers[i] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+      sum.forEach((s2, i) => { if (s2[3] > 0) centers[i] = [s2[0] / s2[3], s2[1] / s2[3], s2[2] / s2[3]]; });
     }
-    const totals = centers.map(() => 0);
-    for (let t = 0; t < n; t++) { const c = nearest(centers, col, t); idx[t] = c; totals[c] += area[t]; }
+    const totals = centers.map(() => 0), rgbSum = centers.map(() => [0, 0, 0, 0]);
+    for (let t = 0; t < n; t++) {
+      const c = nearest(centers, lab, t); idx[t] = c; totals[c] += area[t];
+      const w = area[t] + 1e-6;
+      rgbSum[c][0] += col[t * 3] * w; rgbSum[c][1] += col[t * 3 + 1] * w; rgbSum[c][2] += col[t * 3 + 2] * w; rgbSum[c][3] += w;
+    }
+    const rgbCenters = rgbSum.map(s2 => s2[3] ? [s2[0] / s2[3], s2[1] / s2[3], s2[2] / s2[3]] : [200, 200, 200]);
     // drop empty groups and order by area so filament 1 is the main colour
     const order = centers.map((c, i) => i).filter(i => totals[i] > 0).sort((a, b) => totals[b] - totals[a]);
     const remap = new Uint8Array(centers.length);
     order.forEach((ci, r) => { remap[ci] = r; });
     for (let t = 0; t < n; t++) idx[t] = remap[idx[t]];
     smoothSpecks(prep, idx);
-    return { index: idx, palette: order.map(i => hex(centers[i])), k: order.length };
+    return { index: idx, palette: order.map(i => hex(rgbCenters[i])), k: order.length };
   }
 
   // Tiny islands of one colour are hard to print; give lone triangles their neighbours' colour.
@@ -505,6 +633,21 @@
   }
 
   function dist2(col, t, c) { const r = col[t * 3] - c[0], g = col[t * 3 + 1] - c[1], b = col[t * 3 + 2] - c[2]; return r * r + g * g + b * b; }
+  // OKLab, scaled so differences in hue count about as much as differences in lightness
+  function toLab(col) {
+    const n = col.length / 3, out = new Float32Array(col.length);
+    const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    for (let t = 0; t < n; t++) {
+      const r = lin(col[t * 3]), g = lin(col[t * 3 + 1]), b = lin(col[t * 3 + 2]);
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+      const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+      const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      out[t * 3] = (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s) * 255;
+      out[t * 3 + 1] = (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s) * 255 * 2;
+      out[t * 3 + 2] = (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s) * 255 * 2;
+    }
+    return out;
+  }
   function nearest(centers, col, t) { let bi = 0, bd = Infinity; centers.forEach((c, i) => { const d = dist2(col, t, c); if (d < bd) { bd = d; bi = i; } }); return bi; }
   function hex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
 
@@ -600,12 +743,13 @@
   // A lighter copy for the on-screen preview.
   function previewData(prep, quant, maxTris) {
     maxTris = maxTris || 60000;
-    const step = Math.max(1, Math.ceil(prep.count / maxTris));
-    const n = Math.ceil(prep.count / step);
+    const limit = prep.topTris || prep.count;
+    const step = Math.max(1, Math.ceil(limit / maxTris));
+    const n = Math.ceil(limit / step);
     const pos = new Float32Array(n * 9), col = new Uint8Array(n * 3);
     const pal = quant ? quant.palette.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]) : null;
     let j = 0;
-    for (let t = 0; t < prep.count && j < n; t += step, j++) {
+    for (let t = 0; t < limit && j < n; t += step, j++) {
       pos.set(prep.pos.subarray(t * 9, t * 9 + 9), j * 9);
       const c = pal ? pal[quant.index[t]] : [prep.colors[t * 3], prep.colors[t * 3 + 1], prep.colors[t * 3 + 2]];
       col[j * 3] = c[0]; col[j * 3 + 1] = c[1]; col[j * 3 + 2] = c[2];
@@ -632,7 +776,7 @@
   }
 
   const api = {
-    PRICING, parseObj, parseGlb, parseAny, triColors, prepare, quantize, printCheck, toStl, to3mf, previewData,
+    PRICING, parseObj, parseGlb, parseAny, buildPlaque, triColors, prepare, quantize, printCheck, toStl, to3mf, previewData,
     machineKind, defaultColors, defaultHeight, bounds, cutBelow, stitch, PAINT
   };
   if (isNode) module.exports = api;

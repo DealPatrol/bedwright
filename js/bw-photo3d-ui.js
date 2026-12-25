@@ -352,6 +352,8 @@ const BWPhotoUI = (function () {
       '<button type="button" id="p3QDet" onclick="BWPhotoUI.setQuality(\'detailed\')">Detailed<small>' + pr.detailed.tokens + ' tokens</small></button></div>' +
       '<p class="p3-mini" id="p3QNote">' + pr.standard.note + '</p>' +
       '<button type="button" class="p3-btn-gold" id="p3Make" onclick="BWPhotoUI.make()" disabled>Make my 3D model</button>' +
+      '<button type="button" class="p3-btn-light" id="p3Plaque" onclick="BWPhotoUI.makePlaque()" style="display:none">Make a colour picture plaque (free)</button>' +
+      '<p class="p3-mini" id="p3PlaqueNote" style="display:none">Works great for drawings, logos and pet portraits: the background is removed and the picture becomes a raised, 4-colour plaque. Made on your phone in seconds.</p>' +
       '<details class="p3-tips"><summary>Tips for a great model</summary><ul>' +
       '<li>Shoot from the front at the object\'s height, with the whole object in view.</li>' +
       '<li>Good light, no strong shadows, nothing else touching the object.</li>' +
@@ -368,11 +370,11 @@ const BWPhotoUI = (function () {
       '<div class="p3-view"><canvas id="p3Canvas" width="800" height="600" aria-label="3D preview of your model. Drag to turn it."></canvas><span class="hint">Drag to turn</span></div>' +
       '<div class="p3-chips" id="p3Chips"></div><div class="p3-swatches" id="p3Swatches"></div>' +
       '<details class="p3-edit" id="p3Edit"><summary>Change size, colours or base</summary>' +
-      '<div class="p3-grid2"><div><label for="p3H">Height (mm)</label><input type="number" id="p3H" min="10" max="300" step="5" inputmode="numeric"></div>' +
+      '<div class="p3-grid2"><div><label for="p3H" id="p3HLabel">Height (mm)</label><input type="number" id="p3H" min="10" max="300" step="5" inputmode="numeric"></div>' +
       '<div><label for="p3C">Colours</label><select id="p3C"><option value="1">1 colour</option><option value="2">2 colours</option><option value="3">3 colours</option><option value="4">4 colours</option></select></div>' +
-      '<div><label for="p3Stand">Stand</label><select id="p3Stand"><option value="auto">Add if it would tip</option><option value="on">Always add</option><option value="off">No stand</option></select></div>' +
-      '<div><label for="p3Flat">Bottom</label><select id="p3Flat"><option value="1">Flatten the bottom</option><option value="0">Leave as it is</option></select></div></div>' +
-      '<div class="p3-rot"><button type="button" onclick="BWPhotoUI.rotate(\'x\',90)">Tip forward</button><button type="button" onclick="BWPhotoUI.rotate(\'x\',-90)">Tip back</button><button type="button" onclick="BWPhotoUI.rotate(\'y\',90)">Roll</button><button type="button" onclick="BWPhotoUI.rotate(\'z\',90)">Turn</button></div>' +
+      '<div id="p3StandBox"><label for="p3Stand">Stand</label><select id="p3Stand"><option value="auto">Add if it would tip</option><option value="on">Always add</option><option value="off">No stand</option></select></div>' +
+      '<div id="p3FlatBox"><label for="p3Flat">Bottom</label><select id="p3Flat"><option value="1">Flatten the bottom</option><option value="0">Leave as it is</option></select></div></div>' +
+      '<div class="p3-rot" id="p3RotBox"><button type="button" onclick="BWPhotoUI.rotate(\'x\',90)">Tip forward</button><button type="button" onclick="BWPhotoUI.rotate(\'x\',-90)">Tip back</button><button type="button" onclick="BWPhotoUI.rotate(\'y\',90)">Roll</button><button type="button" onclick="BWPhotoUI.rotate(\'z\',90)">Turn</button></div>' +
       '<button type="button" class="p3-link" onclick="BWPhotoUI.resetOptions()">Back to the automatic setup</button></details>' +
       '</div></section>' +
       // step 3
@@ -405,6 +407,8 @@ const BWPhotoUI = (function () {
     $('p3Make').disabled = (!S.photo && !demoMode) || working;
     const cost = P.PRICING.quality[S.quality].tokens;
     $('p3Make').textContent = working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : 'Make my 3D model · ' + cost + ' tokens');
+    $('p3Plaque').style.display = S.photo && !working ? 'block' : 'none';
+    $('p3PlaqueNote').style.display = S.photo && !working ? 'block' : 'none';
     $('p3QStd').className = S.quality === 'standard' ? 'on' : '';
     $('p3QDet').className = S.quality === 'detailed' ? 'on' : '';
     $('p3QNote').textContent = P.PRICING.quality[S.quality].note;
@@ -437,8 +441,13 @@ const BWPhotoUI = (function () {
   function renderSummary() {
     const p = S.prep, m = machine();
     const chips = [];
-    chips.push('<span class="p3-chip ok">' + Math.round(p.size.z) + ' mm tall · fits your ' + bwEsc(m.model || m.name) + '</span>');
-    if (p.flat) chips.push('<span class="p3-chip">Flat bottom</span>');
+    if (p.plaque) {
+      chips.push('<span class="p3-chip ok">' + Math.round(p.size.x) + ' × ' + Math.round(p.size.y) + ' mm plaque · fits your ' + bwEsc(m.model || m.name) + '</span>');
+      chips.push('<span class="p3-chip">Background removed</span><span class="p3-chip">Flat back</span>');
+    } else {
+      chips.push('<span class="p3-chip ok">' + Math.round(p.size.z) + ' mm tall · fits your ' + bwEsc(m.model || m.name) + '</span>');
+      if (p.flat) chips.push('<span class="p3-chip">Flat bottom</span>');
+    }
     if (p.stand) chips.push('<span class="p3-chip">Round stand</span>');
     chips.push('<span class="p3-chip">' + S.quant.k + (S.quant.k === 1 ? ' colour' : ' colours') + '</span>');
     if (S.check && S.check.watertight) chips.push('<span class="p3-chip ok">Solid and ready to print</span>');
@@ -447,7 +456,9 @@ const BWPhotoUI = (function () {
     p.notes.forEach(n => { if (/smaller/.test(n)) chips.push('<span class="p3-chip warn">' + bwEsc(n) + '</span>'); });
     $('p3Chips').innerHTML = chips.join('');
     $('p3Swatches').innerHTML = S.quant.k > 1 ? S.quant.palette.map((c, i) => '<span class="p3-sw"><i style="background:' + c + '"></i>Filament ' + (i + 1) + '</span>').join('') : '';
-    $('p3H').value = Math.round(p.size.z);
+    $('p3H').value = Math.round(p.plaque ? Math.max(p.size.x, p.size.y) : p.size.z);
+    $('p3HLabel').textContent = p.plaque ? 'Width (mm)' : 'Height (mm)';
+    ['p3StandBox', 'p3FlatBox', 'p3RotBox'].forEach(id => { $(id).style.display = p.plaque ? 'none' : ''; });
     $('p3C').value = String(S.quant.k);
     $('p3Stand').value = S.opts.stand;
     $('p3Flat').value = S.opts.flatBase ? '1' : '0';
@@ -648,14 +659,31 @@ const BWPhotoUI = (function () {
     } catch (e) { bwToast('Could not open this model: ' + e.message, true); }
   }
 
+  function makePlaque() {
+    if (!S.photo) { $('p3File').click(); return; }
+    const img = new Image();
+    img.onload = () => {
+      const w = Math.min(180, img.width), h = Math.max(8, Math.round(img.height * w / img.width));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+      try {
+        const model = P.buildPlaque(g.getImageData(0, 0, w, h).data, w, h, { widthMm: 150 });
+        useModel(model, null, S.photoName + ' plaque');
+        bwToast('Picture plaque ready. Pick your printer below.');
+      } catch (e) { bwToast(e.message, true); }
+    };
+    img.src = S.photo;
+  }
+
   /* ----- automatic print setup ----- */
   function rebuild() {
     if (!S.model) return;
     const m = machine(), b = bed();
     const heightMm = S.opts.heightMm || P.defaultHeight(b);
+    const widthMm = S.opts.heightMm || Math.min(150, Math.round(Math.min(b.x, b.y) * 0.85 / 5) * 5);
     const colors = S.opts.colors || P.defaultColors(m);
     try {
-      S.prep = P.prepare(S.model, S.triCols, { heightMm, bed: b, stand: S.opts.stand, flatBase: S.opts.flatBase, rotX: S.opts.rotX, rotY: S.opts.rotY, rotZ: S.opts.rotZ });
+      S.prep = P.prepare(S.model, S.triCols, { heightMm, widthMm, bed: b, stand: S.opts.stand, flatBase: S.opts.flatBase, rotX: S.opts.rotX, rotY: S.opts.rotY, rotZ: S.opts.rotZ });
       S.quant = P.quantize(S.prep, colors);
       S.check = P.printCheck(S.prep);
       S.overhang = overhangShare(S.prep);
@@ -923,7 +951,7 @@ const BWPhotoUI = (function () {
     const waitProfiles = setInterval(() => { tries++; if (machines().length > 2 || tries > 40) { clearInterval(waitProfiles); renderMachine(); if (S.model) rebuild(); } }, 250);
   }
 
-  return { init, show, render, setQuality, make, slice, download3mf, downloadStl, downloadGcode, emberCard, saveToFiles, openInSlicer, sendToPrinter, saveLink, rotate, resetOptions, setOptions, setMachine, state, printNow, addPhoto, _S: S, useModel, rebuild };
+  return { init, show, render, setQuality, make, makePlaque, slice, download3mf, downloadStl, downloadGcode, emberCard, saveToFiles, openInSlicer, sendToPrinter, saveLink, rotate, resetOptions, setOptions, setMachine, state, printNow, addPhoto, _S: S, useModel, rebuild };
 })();
 
 /* ---------------- Hook into the tab switcher ---------------- */

@@ -163,6 +163,9 @@ const BWHelper = (function () {
     } else if (/photo|picture|pic\b|image|snap|turn .* into/.test(s)) {
       say('Add one photo of the object, filling most of the frame, on a plain background with good light. I make the 3D model, size it for your printer, flatten the bottom and split the colours. A Standard model is ' + P.quality.standard.tokens + ' tokens.');
       addAction('add_photo', 'Add a photo');
+    } else if (/plaque|drawing|painting|logo|portrait|picture/.test(s)) {
+      say('For drawings, paintings and logos, try the free colour picture plaque: add the picture, then tap "Make a colour picture plaque". I remove the background and make a raised plaque with up to 4 colours. A full 3D figure from the same picture uses tokens.');
+      addAction('add_photo', 'Add a picture');
     } else if (/stick|adhes|first layer|bed level|level/.test(s)) {
       say('Most "won\'t stick" problems are the first layer. 1) Clean the bed with dish soap or isopropyl alcohol. 2) Level the bed so a sheet of paper just drags under the nozzle. 3) Print the first layer slower and keep the bed at 60°C for PLA. A brim helps small or tall prints.');
     } else if (/string|hair|wisp/.test(s)) {

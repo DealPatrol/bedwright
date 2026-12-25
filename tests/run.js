@@ -694,6 +694,24 @@ async function main() {
     assert.ok(Math.abs(prep.footprint - 400) < 1, 'footprint ' + prep.footprint);
   });
 
+  await test('picture plaque: background removed, closed solid, colours kept', () => {
+    const w = 40, h = 30, px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      let c = [255, 255, 255];
+      if (x > 8 && x < 32 && y > 6 && y < 24) c = x < 20 ? [150, 30, 30] : [60, 90, 160];
+      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+    }
+    const m = photo.buildPlaque(px, w, h, { widthMm: 100 });
+    assert.ok(m.kept > 0.3 && m.kept < 0.45, 'kept ' + m.kept);
+    const prep = photo.prepare(m, m.col, { widthMm: 100, bed: { x: 220, y: 220, z: 250 } });
+    assert.ok(Math.abs(prep.size.x - 100) < 0.5, 'width ' + prep.size.x);
+    assert.ok(prep.size.z < 4, 'thin plaque');
+    assert.strictEqual(photo.printCheck(prep).openEdges, 0);
+    const q = photo.quantize(prep, 2);
+    assert.strictEqual(q.k, 2);
+  });
+
   await test('machine kinds and default colours', () => {
     const p = name => printers.profiles.find(x => x.id === name);
     const bambu = printers.profiles.find(x => /bambu/i.test(x.brand || x.name));
