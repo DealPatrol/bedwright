@@ -444,7 +444,8 @@ function hatchPolys(polys, spacingMm, angleDeg) {
 
 function orderLoops(polys, startX, startY) {
   if (!polys || !polys.length) return [];
-  const rem = polys.map(p => p.map(pt => [pt.X / SCALE, pt.Y / SCALE]));
+  // Skip empty paths: an empty loop has no start point and used to crash slicing on some relief meshes.
+  const rem = polys.filter(p => p && p.length).map(p => p.map(pt => [pt.X / SCALE, pt.Y / SCALE]));
   const ordered = [];
   let cx = startX, cy = startY;
   while (rem.length) {

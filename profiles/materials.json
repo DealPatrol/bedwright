@@ -1,17 +1,18 @@
 {
   "version": 1,
-  "note": "Starting points only. Every laser, lens and material batch is different. Test on scrap first.",
+  "note": "Starting points only. Every laser, lens and material batch is different. Test on scrap first. The 5W engrave presets are tuned for small diode lasers such as the 2.5W Acmer S1.",
   "materials": [
     { "id": "basswood", "name": "Basswood / plywood" },
     { "id": "acrylic", "name": "Acrylic" },
     { "id": "leather", "name": "Leather" },
     { "id": "slate", "name": "Slate" },
     { "id": "anodized", "name": "Anodized aluminum" },
-    { "id": "cardboard", "name": "Cardboard / kraft" }
+    { "id": "cardboard", "name": "Cardboard / kraft" },
+    { "id": "cork", "name": "Cork" }
   ],
   "tiers": ["5W", "10W", "20W", "40W+"],
   "presets": [
-    { "material": "basswood", "tier": "5W", "op": "engrave", "power": 55, "speed": 3500, "passes": 1 },
+    { "material": "basswood", "tier": "5W", "op": "engrave", "power": 88, "speed": 900, "passes": 1 },
     { "material": "basswood", "tier": "5W", "op": "cut", "power": 100, "speed": 180, "passes": 4 },
     { "material": "basswood", "tier": "10W", "op": "engrave", "power": 40, "speed": 4500, "passes": 1 },
     { "material": "basswood", "tier": "10W", "op": "cut", "power": 90, "speed": 280, "passes": 3 },
@@ -20,7 +21,7 @@
     { "material": "basswood", "tier": "40W+", "op": "engrave", "power": 18, "speed": 8000, "passes": 1 },
     { "material": "basswood", "tier": "40W+", "op": "cut", "power": 70, "speed": 700, "passes": 1 },
 
-    { "material": "acrylic", "tier": "5W", "op": "engrave", "power": 45, "speed": 4000, "passes": 1 },
+    { "material": "acrylic", "tier": "5W", "op": "engrave", "power": 85, "speed": 900, "passes": 1 },
     { "material": "acrylic", "tier": "5W", "op": "cut", "power": 100, "speed": 120, "passes": 6 },
     { "material": "acrylic", "tier": "10W", "op": "engrave", "power": 35, "speed": 5000, "passes": 1 },
     { "material": "acrylic", "tier": "10W", "op": "cut", "power": 95, "speed": 180, "passes": 4 },
@@ -29,7 +30,7 @@
     { "material": "acrylic", "tier": "40W+", "op": "engrave", "power": 16, "speed": 8000, "passes": 1 },
     { "material": "acrylic", "tier": "40W+", "op": "cut", "power": 75, "speed": 400, "passes": 2 },
 
-    { "material": "leather", "tier": "5W", "op": "engrave", "power": 40, "speed": 4000, "passes": 1 },
+    { "material": "leather", "tier": "5W", "op": "engrave", "power": 85, "speed": 1000, "passes": 1 },
     { "material": "leather", "tier": "5W", "op": "cut", "power": 90, "speed": 250, "passes": 2 },
     { "material": "leather", "tier": "10W", "op": "engrave", "power": 30, "speed": 5000, "passes": 1 },
     { "material": "leather", "tier": "10W", "op": "cut", "power": 80, "speed": 400, "passes": 2 },
@@ -38,7 +39,7 @@
     { "material": "leather", "tier": "40W+", "op": "engrave", "power": 14, "speed": 8000, "passes": 1 },
     { "material": "leather", "tier": "40W+", "op": "cut", "power": 55, "speed": 900, "passes": 1 },
 
-    { "material": "slate", "tier": "5W", "op": "engrave", "power": 70, "speed": 2500, "passes": 1 },
+    { "material": "slate", "tier": "5W", "op": "engrave", "power": 92, "speed": 700, "passes": 1 },
     { "material": "slate", "tier": "5W", "op": "cut", "power": 100, "speed": 80, "passes": 8 },
     { "material": "slate", "tier": "10W", "op": "engrave", "power": 55, "speed": 3000, "passes": 1 },
     { "material": "slate", "tier": "10W", "op": "cut", "power": 100, "speed": 100, "passes": 6 },
@@ -47,7 +48,7 @@
     { "material": "slate", "tier": "40W+", "op": "engrave", "power": 28, "speed": 5000, "passes": 1 },
     { "material": "slate", "tier": "40W+", "op": "cut", "power": 80, "speed": 200, "passes": 3 },
 
-    { "material": "anodized", "tier": "5W", "op": "engrave", "power": 80, "speed": 2000, "passes": 1 },
+    { "material": "anodized", "tier": "5W", "op": "engrave", "power": 90, "speed": 800, "passes": 1 },
     { "material": "anodized", "tier": "5W", "op": "cut", "power": 100, "speed": 80, "passes": 10 },
     { "material": "anodized", "tier": "10W", "op": "engrave", "power": 65, "speed": 2800, "passes": 1 },
     { "material": "anodized", "tier": "10W", "op": "cut", "power": 100, "speed": 100, "passes": 8 },
@@ -56,7 +57,7 @@
     { "material": "anodized", "tier": "40W+", "op": "engrave", "power": 35, "speed": 4500, "passes": 1 },
     { "material": "anodized", "tier": "40W+", "op": "cut", "power": 85, "speed": 180, "passes": 4 },
 
-    { "material": "cardboard", "tier": "5W", "op": "engrave", "power": 25, "speed": 5000, "passes": 1 },
+    { "material": "cardboard", "tier": "5W", "op": "engrave", "power": 85, "speed": 1100, "passes": 1 },
     { "material": "cardboard", "tier": "5W", "op": "cut", "power": 70, "speed": 400, "passes": 1 },
     { "material": "cardboard", "tier": "10W", "op": "engrave", "power": 18, "speed": 6000, "passes": 1 },
     { "material": "cardboard", "tier": "10W", "op": "cut", "power": 55, "speed": 700, "passes": 1 },
@@ -64,5 +65,10 @@
     { "material": "cardboard", "tier": "20W", "op": "cut", "power": 40, "speed": 1000, "passes": 1 },
     { "material": "cardboard", "tier": "40W+", "op": "engrave", "power": 8, "speed": 10000, "passes": 1 },
     { "material": "cardboard", "tier": "40W+", "op": "cut", "power": 28, "speed": 1400, "passes": 1 }
+,
+    { "material": "cork", "tier": "5W", "op": "engrave", "power": 85, "speed": 1000, "passes": 1 },
+    { "material": "cork", "tier": "10W", "op": "engrave", "power": 60, "speed": 1800, "passes": 1 },
+    { "material": "cork", "tier": "20W", "op": "engrave", "power": 40, "speed": 3000, "passes": 1 },
+    { "material": "cork", "tier": "40W+", "op": "engrave", "power": 25, "speed": 4500, "passes": 1 }
   ]
 }
