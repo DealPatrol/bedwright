@@ -772,6 +772,59 @@ async function main() {
     assert.ok(agent.SYSTEM.includes('10 tokens'));
   });
 
+
+  await test('photo to 3D print: relief and lithophane meshes are watertight solids', async () => {
+    const pp = require('../js/bw-photo-print.js');
+    const w = 300, h = 200;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const inside = x > 60 && x < 240 && y > 40 && y < 160;
+      const v = inside ? ((x % 20 < 3) ? 40 : 170) : 255;
+      rgba[i] = rgba[i + 1] = rgba[i + 2] = v; rgba[i + 3] = 255;
+    }
+    const gray = pp.toGray(rgba, w, h);
+    for (const opt of [{}, { frame: true }, { mode: 'litho' }, { trim: false }]) {
+      const hf = pp.buildHeightField(gray, w, h, Object.assign({ widthMm: 110 }, opt));
+      const tris = pp.heightFieldToTriangles(hf);
+      const key = q => q.map(v => v.toFixed(4)).join(',');
+      const edges = new Map();
+      let vol = 0;
+      for (const t of tris) {
+        for (let i = 0; i < 3; i++) { const k = key(t[i]) + '>' + key(t[(i + 1) % 3]); edges.set(k, (edges.get(k) || 0) + 1); }
+        const [a, b, c] = t;
+        vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+        for (const q of t) assert.ok(q.every(Number.isFinite), 'finite vertices');
+      }
+      let unmatched = 0;
+      for (const [k, n] of edges) { const [a, b] = k.split('>'); if ((edges.get(b + '>' + a) || 0) !== n) unmatched++; }
+      assert.strictEqual(unmatched, 0, 'watertight ' + JSON.stringify(opt));
+      assert.ok(vol > 0, 'outward normals ' + JSON.stringify(opt));
+      assert.ok(Math.abs(hf.widthMm - 110) < 1e-6);
+      assert.ok(tris.length > 1000 && tris.length < 60000, 'triangle count ' + tris.length);
+      const stl = pp.encodeBinaryStl(tris, 'test');
+      assert.strictEqual(stl.byteLength, 84 + tris.length * 50);
+      assert.strictEqual(new DataView(stl).getUint32(80, true), tris.length);
+      if (opt.mode === 'litho') { assert.ok(hf.minZ >= 0.79 && hf.maxZ <= 3.01); }
+      else if (!opt.frame) { assert.ok(Math.abs(hf.minZ - 1.6) < 1e-4 && hf.maxZ <= 3.6 + 1e-4 && hf.maxZ > 3.0, 'relief base and height'); }
+    }
+    const trimmed = pp.buildHeightField(gray, w, h, { trim: true });
+    assert.ok(trimmed.trimmed, 'white border trimmed');
+  });
+
+  await test('Acmer S1 2.5W: built-in laser designs and raster defaults use slow, strong settings', async () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const designs = [...html.matchAll(/power: (\d+), speed: (\d+), type:/g)].map(m => [+m[1], +m[2]]);
+    assert.strictEqual(designs.length, 23);
+    designs.forEach(([pw, sp]) => { assert.ok(sp >= 600 && sp <= 1200, 'speed ' + sp); assert.ok(pw >= 80 && pw <= 95, 'power ' + pw); });
+    assert.ok(/id="mfRasPower"[^>]*value="85"/.test(html));
+    assert.ok(/id="mfRasSpeed"[^>]*value="900"/.test(html));
+    assert.ok(html.includes('js/bw-photo-print.js'));
+    const mats = JSON.parse(fs.readFileSync(path.join(root, 'profiles/materials.json'), 'utf8'));
+    const bass = mats.presets.find(x => x.material === 'basswood' && x.tier === '5W' && x.op === 'engrave');
+    assert.ok(bass.speed <= 1200 && bass.power >= 80);
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 
