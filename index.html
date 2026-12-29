@@ -2316,7 +2316,10 @@ function textOutlinePaths(text, sizeMm, tol) {
   let cur = null;
   const cmds = fp.commands;
   // flatten in font units
-  const ftol = tol * fontObj.unitsPerEm / sizeMm;
+  // getPath() already returns coordinates scaled to about mm (font size below maps
+  // ascender-descender to sizeMm), so the mm tolerance is used directly. The old
+  // formula multiplied by unitsPerEm / sizeMm, which made curves far too coarse.
+  const ftol = tol;
   let cx = 0, cy = 0;
   for (const c of cmds) {
     if (c.type === 'M') { cur = { pts: [[c.x, -c.y]], closed: false }; paths.push(cur); cx = c.x; cy = c.y; }
@@ -3101,6 +3104,7 @@ renderPrintPhotos();
 <script src="js/bw-photo3d-ui.js"></script>
 <script src="js/bw-helper.js"></script>
 <script src="js/bw-photo-print.js"></script>
+<script src="js/bw-easy.js"></script>
 <script>
 // Open the tab named in the link (#make/terrain, #make/city, #make/stars, #designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.

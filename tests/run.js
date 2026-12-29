@@ -825,6 +825,69 @@ async function main() {
     assert.ok(bass.speed <= 1200 && bass.power >= 80);
   });
 
+
+  const easy = require('../js/bw-easy.js');
+
+  await test('text tool: curve tolerance is applied in mm so letters are smooth', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const a = html.indexOf('function bezFlat');
+    const b = html.indexOf('// SVG elliptical arc');
+    const c = html.indexOf('function textOutlinePaths');
+    const d = html.indexOf('function movePaths');
+    const ctx = { fontObj: opentype.parse(fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf'))) };
+    vm.createContext(ctx);
+    vm.runInContext(html.slice(a, b) + html.slice(c, d), ctx);
+    const count = t => ctx.textOutlinePaths('Roll Tide', 8, t).paths.reduce((n, p) => n + p.pts.length, 0);
+    const coarse = count(0.06), fine = count(0.01);
+    assert.ok(fine > coarse * 1.5, 'fine ' + fine + ' vs coarse ' + coarse);
+    assert.ok(fine > 350, 'quality letters should have many points, got ' + fine);
+  });
+
+  await test('PLA engraving presets exist and stay gentle on the 2.5W tier', () => {
+    const mats = loadJson('profiles/materials.json');
+    ['pla-dark', 'pla-light'].forEach(id => assert.ok(mats.materials.some(m => m.id === id), 'missing ' + id));
+    const dark = mats.presets.find(p => p.material === 'pla-dark' && p.tier === '5W' && p.op === 'engrave');
+    assert.ok(dark && dark.power <= 40 && dark.speed >= 800 && dark.speed <= 1200);
+    profiles.loadFromObjects(lasers, printers, mats);
+    assert.ok(profiles.lookupPreset('pla-light', '5W', 'engrave'));
+  });
+
+  await test('test grid labels speeds and powers and stays on the bed', () => {
+    const s1 = lasers.profiles.find(p => p.id === 'acmer-s1');
+    const g = grid.buildTestGrid(s1);
+    assert.ok(g.gcode.includes('; axis labels'));
+    g.paths.forEach(p => p.pts.forEach(q => { assert.ok(q[0] >= 0 && q[0] <= s1.workX && q[1] >= 0 && q[1] <= s1.workY, 'label off bed'); }));
+    const pla = grid.buildTestGrid(s1, { speeds: [600, 800, 1000, 1200, 1500], powers: [20, 25, 30, 35, 40, 50], label: 'PLA' });
+    assert.ok(pla.gcode.includes('; Grid for: PLA'));
+    assert.ok(pla.gcode.includes('F600'));
+    assert.ok(pla.widthMm <= s1.workX && pla.heightMm <= s1.workY);
+    const tiny = grid.buildTestGrid({ workX: 20, workY: 20, sMax: 1000, laserMode: 'M4', wattage: 5 });
+    tiny.paths.forEach(p => p.pts.forEach(q => assert.ok(q[0] >= 0 && q[0] <= 20 && q[1] >= 0 && q[1] <= 20)));
+  });
+
+  await test('easy tools: laser time, bounds, frame file, cost, device detection', () => {
+    const g = ['G21', 'G90', 'M5', 'G0 X10 Y10', 'M4 S800', 'G1 X70 Y10 F600', 'G1 X70 Y20 F600', 'M5', 'G0 X0 Y0'].join('\n');
+    const a = easy.laserAnalyze(g);
+    assert.ok(Math.abs(a.bounds.minX - 10) < 1e-6 && Math.abs(a.bounds.maxX - 70) < 1e-6);
+    assert.ok(Math.abs(a.bounds.maxY - 20) < 1e-6);
+    // 70 mm of burning at 600 mm/min = 7 s, plus travels
+    assert.ok(a.timeSec > 7 && a.timeSec < 12, 'time ' + a.timeSec);
+    assert.ok(Math.abs(a.burnMm - 70) < 1e-6);
+    const fr = easy.frameGcode(a.bounds, {});
+    assert.ok(fr.includes('M5 S0') && !/M4/.test(fr) && fr.includes('X70.00 Y20.00'));
+    assert.ok(Math.abs(easy.filamentCost(15, 20) - 0.3) < 1e-9);
+    assert.strictEqual(easy.filamentCost(15, 'x'), null);
+    assert.strictEqual(easy.gramsFromText('2h 55m 29 15 g PLA filament'), 15);
+    assert.strictEqual(easy.detectDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, 'iPhone'), 'iphone');
+    assert.strictEqual(easy.detectDevice('Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/120', 5, 'Linux armv8l'), 'android');
+    assert.strictEqual(easy.detectDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120', 0, 'Win32'), 'desktop');
+    assert.strictEqual(easy.formatDuration(45), '45 s');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('js/bw-easy.js'));
+    const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    assert.ok(sw.includes('/js/bw-easy.js'));
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 
