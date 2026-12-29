@@ -8,7 +8,9 @@
     { "id": "slate", "name": "Slate" },
     { "id": "anodized", "name": "Anodized aluminum" },
     { "id": "cardboard", "name": "Cardboard / kraft" },
-    { "id": "cork", "name": "Cork" }
+    { "id": "cork", "name": "Cork" },
+    { "id": "pla-dark", "name": "PLA 3D print (dark color)" },
+    { "id": "pla-light", "name": "PLA 3D print (white / light)" }
   ],
   "tiers": ["5W", "10W", "20W", "40W+"],
   "presets": [
@@ -69,6 +71,14 @@
     { "material": "cork", "tier": "5W", "op": "engrave", "power": 85, "speed": 1000, "passes": 1 },
     { "material": "cork", "tier": "10W", "op": "engrave", "power": 60, "speed": 1800, "passes": 1 },
     { "material": "cork", "tier": "20W", "op": "engrave", "power": 40, "speed": 3000, "passes": 1 },
-    { "material": "cork", "tier": "40W+", "op": "engrave", "power": 25, "speed": 4500, "passes": 1 }
+    { "material": "cork", "tier": "40W+", "op": "engrave", "power": 25, "speed": 4500, "passes": 1 },
+    { "material": "pla-dark", "tier": "5W", "op": "engrave", "power": 35, "speed": 1000, "passes": 1 },
+    { "material": "pla-light", "tier": "5W", "op": "engrave", "power": 50, "speed": 800, "passes": 1 },
+    { "material": "pla-dark", "tier": "10W", "op": "engrave", "power": 20, "speed": 1500, "passes": 1 },
+    { "material": "pla-light", "tier": "10W", "op": "engrave", "power": 30, "speed": 1200, "passes": 1 },
+    { "material": "pla-dark", "tier": "20W", "op": "engrave", "power": 12, "speed": 2000, "passes": 1 },
+    { "material": "pla-light", "tier": "20W", "op": "engrave", "power": 18, "speed": 1800, "passes": 1 },
+    { "material": "pla-dark", "tier": "40W+", "op": "engrave", "power": 8, "speed": 2500, "passes": 1 },
+    { "material": "pla-light", "tier": "40W+", "op": "engrave", "power": 12, "speed": 2200, "passes": 1 }
   ]
 }
