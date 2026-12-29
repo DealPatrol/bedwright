@@ -258,7 +258,10 @@ details.bw-tune[open] > summary { margin-bottom: 12px; border-color: var(--line2
 .launch-flow span::after { content: " →"; color: var(--cyan); }
 .launch-flow span:last-child::after { content: ""; }
 .launch-main .go { position: absolute; right: 18px; top: 18px; width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--grad); color: #031018; font-size: 22px; font-weight: 800; }
-.launch-cube { position: absolute; right: -24px; bottom: -30px; width: 170px; height: 170px; opacity: .55; pointer-events: none; }
+.launch-cube { position: absolute; right: -18px; bottom: -26px; width: 150px; height: 150px; opacity: .32; pointer-events: none; filter: drop-shadow(0 0 12px rgba(34, 228, 255, .5)); }
+.launch-main > span { position: relative; z-index: 1; }
+.launch-main .go { position: absolute; }
+@media (min-width: 900px) { .launch-cube { right: 26px; bottom: 18px; width: 260px; height: 260px; opacity: .85; } }
 
 .launch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .launch-tile {
