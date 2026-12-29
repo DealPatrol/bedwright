@@ -493,7 +493,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
     const W = cv.width, H = cv.height;
     if (result.heightPreview) {
       const hp = result.heightPreview;
-      ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
       const sc = Math.min((W - 12) / hp.gw, (H - 12) / hp.gh);
       const img = ctx.createImageData(hp.gw, hp.gh);
       const sw = (result.colorSwaps || []).map(s => ({ z: s.z, c: hexRgb(BAND[s.color] || '#C9A15A') }));
@@ -520,7 +520,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
       return true;
     }
     if (result.parts && result.parts.length && result.parts[0].groups) {
-      ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
       const b = result.bounds;
       const sc = Math.min((W - 16) / b.w, (H - 16) / b.d);
       const ox = (W - b.w * sc) / 2 - b.minX * sc, oy = (H + b.d * sc) / 2 + b.minY * sc;

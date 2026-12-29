@@ -780,7 +780,7 @@ const BWPhotoUI = (function () {
     for (let i = 0; i < n; i++) order[i] = i;
     order.sort((a, b) => depth[b] - depth[a]);
     // bed shadow
-    g.fillStyle = 'rgba(26,22,18,0.08)';
+    g.fillStyle = 'rgba(34,228,255,0.12)';
     g.beginPath(); g.ellipse(W / 2, H / 2 + zc * sc * cp, size.x * sc * 0.55, size.y * sc * 0.55 * sp + 2, 0, 0, Math.PI * 2); g.fill();
     for (let i = 0; i < n; i++) {
       const t = order[i];

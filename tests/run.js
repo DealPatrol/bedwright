@@ -227,9 +227,23 @@ async function main() {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     assert.ok(html.includes('My Laser'));
     assert.ok(html.includes('My 3D Printer'));
-    assert.ok(html.includes('>Laser</button>'));
+    assert.ok(html.includes('<span>Laser</span></button>'));
     assert.ok(!html.includes('Laser (Acmer)'));
     assert.ok(html.includes('Import &amp; Slice STL / 3MF'));
+  });
+
+  await test('app shell: Home screen, tab bar and dark theme are wired up', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    ['id="homeSection"', 'id="homeMode"', 'id="filesMode"', 'js/bw-shell.js', 'css/bw-app.css', 'href="#photo"', 'href="#designs"', 'href="#make/terrain"', "if (m === 'home') setMode('home');", 'viewport-fit=cover']
+      .forEach(k => assert.ok(html.includes(k), 'index.html missing ' + k));
+    assert.ok(!html.includes('<style>\n  :root'), 'old inline theme should be gone');
+    const css = fs.readFileSync(path.join(root, 'css/bw-app.css'), 'utf8');
+    assert.ok(css.includes('color-scheme: dark') && css.includes('SpaceGrotesk-Variable.woff2'));
+    assert.ok(fs.existsSync(path.join(root, 'fonts/SpaceGrotesk-Variable.woff2')) && fs.existsSync(path.join(root, 'fonts/SpaceGrotesk-OFL.txt')));
+    const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    ['/css/bw-app.css', '/js/bw-shell.js', '/fonts/SpaceGrotesk-Variable.woff2'].forEach(f => assert.ok(sw.includes(f), 'sw missing ' + f));
+    const shell = fs.readFileSync(path.join(root, 'js/bw-shell.js'), 'utf8');
+    assert.ok(shell.includes("if (m === 'home') { showHome(); return; }"));
   });
 
   await test('service worker caches new Phase 1 assets', () => {

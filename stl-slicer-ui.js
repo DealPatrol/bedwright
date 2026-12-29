@@ -354,7 +354,7 @@ function stlRenderResults() {
     '<div class="stl-stat"><div class="v">' + formatDuration(s.timeSec) + '</div><div class="k">Est. time</div></div>' +
     '<div class="stl-stat"><div class="v">' + s.layers + '</div><div class="k">Layers</div></div>' +
     '<div class="stl-stat"><div class="v">' + s.filamentM + ' m · ' + s.filamentG + ' g</div><div class="k">PLA filament' + (s.supportFilamentM > 0 ? ' (supports ' + s.supportFilamentM + ' m · ' + s.supportFilamentG + ' g)' : '') + '</div></div>' +
-    '<div class="stl-stat"><div class="v" style="color:' + (inBounds && !hasAbl ? '#157347' : '#b42318') + ';">' + checkText + '</div><div class="k">' + s.lines.toLocaleString() + ' lines</div></div>';
+    '<div class="stl-stat"><div class="v" style="color:' + (inBounds && !hasAbl ? '#34e39a' : '#ff5a6a') + ';">' + checkText + '</div><div class="k">' + s.lines.toLocaleString() + ' lines</div></div>';
 
   slider.min = '0';
   slider.max = String(Math.max(0, layers.length - 1));
@@ -427,7 +427,7 @@ function drawStl3dPreview() {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#f5f1ea';
+  ctx.fillStyle = '#0a0e17';
   ctx.fillRect(0, 0, W, H);
 
   const verts = STL_STATE.verts;
@@ -456,7 +456,7 @@ function drawStl3dPreview() {
     return [W / 2 + x1 * pxScale, H * 0.56 - y2 * pxScale, z2];
   };
 
-  ctx.strokeStyle = '#dfd8cc';
+  ctx.strokeStyle = 'rgba(148,170,210,0.18)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   const gridStep = bed.x > 280 || bed.y > 280 ? 25 : 20;
@@ -471,14 +471,14 @@ function drawStl3dPreview() {
   ctx.stroke();
 
   const b0 = proj(0, 0, 0), b1 = proj(bed.x, 0, 0), b2 = proj(bed.x, bed.y, 0), b3 = proj(0, bed.y, 0);
-  ctx.strokeStyle = m.outOfBounds ? '#c0392b' : '#b08d57';
+  ctx.strokeStyle = m.outOfBounds ? '#ff5a6a' : '#22e4ff';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b3[0], b3[1]); ctx.closePath();
   ctx.stroke();
 
   const fr = proj(bed.x / 2, -10, 0);
-  ctx.fillStyle = '#8b8378';
+  ctx.fillStyle = '#95a1b6';
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('FRONT (' + bed.x + ' mm)', fr[0], fr[1]);
@@ -517,8 +517,8 @@ function drawStl3dPreview() {
 
   // Painter's algorithm (back to front)
   drawList.sort((a, b) => a.depth - b.depth);
-  const hue = m.outOfBounds ? 8 : 34;
-  const sat = m.outOfBounds ? 62 : 46;
+  const hue = m.outOfBounds ? 355 : 186;
+  const sat = m.outOfBounds ? 80 : 78;
   for (let i = 0; i < drawList.length; i++) {
     const d = drawList[i];
     ctx.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + d.light + '%)';
@@ -566,7 +566,7 @@ function drawStlLayerPreview(layerIdx) {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#faf9f7';
+  ctx.fillStyle = '#070a12';
   ctx.fillRect(0, 0, W, H);
 
   // Compute bounding box from model meta + margin so preview fills canvas cleanly
@@ -584,7 +584,7 @@ function drawStlLayerPreview(layerIdx) {
   const ty = y => H / 2 - (y - cy) * sc;
 
   // 10 mm bed grid
-  ctx.strokeStyle = '#ece6dc';
+  ctx.strokeStyle = 'rgba(148,170,210,0.12)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let g = Math.floor(minX / 10) * 10; g <= maxX; g += 10) {
@@ -608,11 +608,11 @@ function drawStlLayerPreview(layerIdx) {
     ctx.stroke();
   };
 
-  drawSegs(L.adhesion, '#8b857c', 1.4);
-  drawSegs(L.support, '#9333ea', 1.3);
-  drawSegs(L.fill, '#2e8b57', 1.3);
-  drawSegs(L.inner, '#2563eb', 1.6);
-  drawSegs(L.outer, '#b45309', 2.0);
+  drawSegs(L.adhesion, '#7d889c', 1.4);
+  drawSegs(L.support, '#c26bff', 1.3);
+  drawSegs(L.fill, '#3dffc2', 1.3);
+  drawSegs(L.inner, '#5b8cff', 1.6);
+  drawSegs(L.outer, '#ff8a3d', 2.0);
 }
 
 // ---------------- Supports + multiple models on the bed ----------------

@@ -194,7 +194,7 @@ function bwDzSetHash() {
 
 function bwDzStatus(msg, err) {
   const el = document.getElementById('dzStatus');
-  if (el) { el.textContent = msg; el.style.color = err ? '#a3261c' : ''; }
+  if (el) { el.textContent = msg; el.style.color = err ? '#ff5a6a' : ''; }
 }
 
 function bwDzText(it) {

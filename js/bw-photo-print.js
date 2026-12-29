@@ -249,7 +249,7 @@
         '<div class="row"><div><span class="small-label">Smoothing <span id="ppSmoothV">0</span></span><input type="range" id="ppSmooth" min="0" max="4" step="1" value="0"></div>' +
         '<div><span class="small-label">Layer quality</span><select id="ppQuality"><option value="fine" selected>Fine (0.12 mm)</option><option value="standard">Standard (0.20 mm)</option><option value="draft">Draft (0.28 mm)</option></select></div></div>' +
         '<label style="display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px;"><input type="checkbox" id="ppFrame" style="width:auto;"> Raised border frame with rounded corners</label>' +
-        '<canvas id="ppPreview" width="640" height="440" style="width:100%; border-radius:12px; background:#efe9df; display:block; margin-top:8px;" aria-label="3D relief preview"></canvas>' +
+        '<canvas id="ppPreview" width="640" height="440" style="width:100%; border-radius:12px; background:#070a12; display:block; margin-top:8px;" aria-label="3D relief preview"></canvas>' +
         '<p class="note" id="ppInfo"></p>' +
         '<button type="button" id="ppSlice">Make Ender G-code</button>' +
         '<div class="onetap-status" id="ppStatus" role="status" aria-live="polite"></div>' +
@@ -370,7 +370,7 @@
     const cv = $('ppPreview');
     const W = cv.width, H = cv.height;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#efe9df'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
     const gw = hf.gw, gh = hf.gh, z = hf.z;
     const img = ctx.createImageData(gw, gh);
     const dx = hf.widthMm / (gw - 1), dy = hf.heightMm / (gh - 1);
@@ -399,14 +399,14 @@
     const pw = hf.widthMm * sc, ph = hf.heightMm * 0.92 * sc;
     const ox = (W - pw) / 2, oy = (H - ph - edge) / 2;
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+    ctx.shadowColor = 'rgba(34,228,255,0.25)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
     ctx.fillStyle = '#8a7354';
     ctx.fillRect(ox, oy + ph, pw, edge);
     ctx.restore();
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(t, ox, oy, pw, ph);
-    ctx.strokeStyle = 'rgba(60,45,30,0.35)'; ctx.strokeRect(ox, oy, pw, ph + edge);
-    ctx.fillStyle = '#5b4a36'; ctx.font = '16px -apple-system, system-ui, sans-serif';
+    ctx.strokeStyle = 'rgba(34,228,255,0.35)'; ctx.strokeRect(ox, oy, pw, ph + edge);
+    ctx.fillStyle = '#95a1b6'; ctx.font = '16px -apple-system, system-ui, sans-serif';
     ctx.fillText(hf.widthMm.toFixed(0) + ' × ' + hf.heightMm.toFixed(0) + ' mm · ' + (litho ? 'lithophane' : 'relief plaque') + ' · up to ' + hf.maxZ.toFixed(1) + ' mm tall', ox, Math.min(H - 6, oy + ph + edge + 20));
   }
 
