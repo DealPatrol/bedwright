@@ -36,6 +36,14 @@
     setModeGenerators = function () { hideHome(); prevGen(); };
   }
 
+  // The tokens pill is added to the header by the Photo to 3D script; keep it inside the centred app bar row.
+  function placePill() {
+    const pill = $('p3Pill'), inner = document.querySelector('.appbar-inner');
+    if (pill && inner && pill.parentNode !== inner) inner.appendChild(pill);
+  }
+  placePill();
+  document.addEventListener('DOMContentLoaded', placePill);
+
   // Tapping a tab or a Home tile starts at the top of the new screen, like a native app.
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('.mode-tab, .appbar-files, .brand, .launch-main, .launch-tile, .map-promo-tile');
