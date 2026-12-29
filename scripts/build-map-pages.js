@@ -125,7 +125,7 @@ function page(p) {
 <meta property="og:image" content="${SITE}/img/og-image.png">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="/designs/pages.css">
-<style>.hero-cta{display:inline-block;background:#1a1612;color:#fff;font-weight:800;font-size:18px;padding:16px 24px;border-radius:999px;text-decoration:none;margin:8px 0 18px}.feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:10px 0 24px}.feat div{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.feat b{display:block;font-size:17px;margin-bottom:6px}.steps li{margin:6px 0;font-size:16px}.faq h3{margin:18px 0 4px;font-size:17px}.faq p{margin:0;color:#4a443d;line-height:1.5}</style>
+<style>.hero-cta{display:inline-block;background:linear-gradient(120deg,#3dffc2,#22e4ff 42%,#8b6cff);color:#031018;font-weight:700;font-size:18px;padding:16px 24px;border-radius:999px;text-decoration:none;margin:8px 0 18px;box-shadow:0 12px 34px -12px rgba(34,228,255,.85)}.feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin:10px 0 24px}.feat div{background:#0d1119;border:1px solid rgba(148,170,210,.13);border-radius:18px;padding:16px;color:#95a1b6;line-height:1.5}.feat b{display:block;font-family:"Space Grotesk",system-ui,sans-serif;font-size:18px;letter-spacing:-.02em;margin-bottom:6px;color:#eef3fb}.steps{padding-left:22px}.steps li{margin:8px 0;font-size:16px}.steps li::marker{color:#22e4ff;font-weight:700}.faq h3{margin:20px 0 4px;font-size:18px}.faq p{margin:0;color:#95a1b6;line-height:1.55}</style>
 <script type="application/ld+json">${JSON.stringify(jsonld)}</script>
 </head>
 <body>

@@ -1,7 +1,7 @@
 /* Bedwright service worker: lets the app open with no signal after one visit.
    Network first, so an online visit always gets the newest version; the cache is only a fallback. */
 'use strict';
-const CACHE = 'bedwright-v11';
+const CACHE = 'bedwright-v12';
 const CORE = [
   '/',
   '/index.html',
@@ -27,7 +27,10 @@ const CORE = [
   '/js/bw-helper.js',
   '/js/bw-photo-print.js',
   '/js/bw-easy.js',
+  '/css/bw-app.css',
   '/css/bw-photo3d.css',
+  '/js/bw-shell.js',
+  '/fonts/SpaceGrotesk-Variable.woff2',
   '/js/bw-app.js',
   '/profiles/lasers.json',
   '/profiles/printers.json',

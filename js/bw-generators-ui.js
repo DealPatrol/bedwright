@@ -201,7 +201,7 @@ function bwGenDrawPreview() {
 function bwGenDraw2d(cv, result) {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
-  ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
   if (!result) return;
   if (window.BWMapsUI && BWMapsUI.draw2d(cv, result)) return;
   if (result.qr) {
@@ -243,9 +243,9 @@ function bwGenDraw2d(cv, result) {
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     if (p.closed) ctx.closePath();
-    ctx.strokeStyle = p.layer === 'cut' ? '#c0392b' : (p.layer === 'engrave-fill' ? '#1f4f9a' : '#1a1612');
+    ctx.strokeStyle = p.layer === 'cut' ? '#ff5a6a' : (p.layer === 'engrave-fill' ? '#22e4ff' : '#eef3fb');
     ctx.lineWidth = 1.2;
-    if (p.layer === 'engrave-fill') { ctx.fillStyle = '#1a1612'; ctx.fill(); }
+    if (p.layer === 'engrave-fill') { ctx.fillStyle = '#22e4ff'; ctx.fill(); }
     else ctx.stroke();
   });
 }
@@ -253,7 +253,7 @@ function bwGenDraw2d(cv, result) {
 function bwGenDraw3d(cv, result) {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
-  ctx.fillStyle = '#f5f1ea'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#0a0e17'; ctx.fillRect(0, 0, W, H);
   if (!result || !result.mesh) return;
   const verts = BWMesh.vertsForPreview(result.previewMesh || result.mesh);
   const b = result.bounds;
@@ -271,7 +271,7 @@ function bwGenDraw3d(cv, result) {
     const z2 = y1 * cp - dz * sp;
     return [W / 2 + x1 * pxScale, H * 0.56 - y2 * pxScale, z2];
   };
-  ctx.strokeStyle = '#dfd8cc';
+  ctx.strokeStyle = 'rgba(148,170,210,0.18)';
   ctx.beginPath();
   const bedX = printer.x, bedY = printer.y;
   const step = bedX > 280 ? 25 : 20;
@@ -304,7 +304,7 @@ function bwGenDraw3d(cv, result) {
   else drawList.sort((a, b) => a.z - b.z);
   drawList.forEach(t => {
     ctx.beginPath(); ctx.moveTo(t.pa[0], t.pa[1]); ctx.lineTo(t.pb[0], t.pb[1]); ctx.lineTo(t.pc[0], t.pc[1]); ctx.closePath();
-    ctx.fillStyle = t.fill || ('hsl(36, 38%, ' + t.light + '%)');
+    ctx.fillStyle = t.fill || ('hsl(186, 70%, ' + t.light + '%)');
     ctx.fill();
   });
 }

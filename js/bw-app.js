@@ -343,8 +343,8 @@ function bwRunTrace() {
   if (preview) {
     preview.width = canvas.width; preview.height = canvas.height;
     const pctx = preview.getContext('2d');
-    pctx.fillStyle = '#fff'; pctx.fillRect(0, 0, preview.width, preview.height);
-    pctx.strokeStyle = outline ? '#c0392b' : '#1a1612';
+    pctx.fillStyle = '#070a12'; pctx.fillRect(0, 0, preview.width, preview.height);
+    pctx.strokeStyle = outline ? '#ff5a6a' : '#22e4ff';
     pctx.lineWidth = 1.2;
     traced.paths.forEach(p => {
       pctx.beginPath();

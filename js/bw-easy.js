@@ -160,28 +160,28 @@
   function drawPlacement(cv, a, prof) {
     const ctx = cv.getContext('2d');
     const W = cv.width, H = cv.height;
-    ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
     const pad = 26;
     const bx = prof.workX || 130, by = prof.workY || 130;
     const sc = Math.min((W - pad * 2) / bx, (H - pad * 2) / by);
     const ox = (W - bx * sc) / 2, oy = (H - by * sc) / 2;
     const X = x => ox + x * sc, Y = y => oy + (by - y) * sc;
-    ctx.strokeStyle = '#1a1612'; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(by), bx * sc, by * sc);
-    ctx.strokeStyle = '#e5e0d8'; ctx.lineWidth = 1;
+    ctx.strokeStyle = '#22e4ff'; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(by), bx * sc, by * sc);
+    ctx.strokeStyle = 'rgba(148,170,210,0.16)'; ctx.lineWidth = 1;
     for (let g = 10; g < bx; g += 10) { ctx.beginPath(); ctx.moveTo(X(g), Y(0)); ctx.lineTo(X(g), Y(by)); ctx.stroke(); }
     for (let g = 10; g < by; g += 10) { ctx.beginPath(); ctx.moveTo(X(0), Y(g)); ctx.lineTo(X(bx), Y(g)); ctx.stroke(); }
-    ctx.fillStyle = '#6b645c'; ctx.font = '11px sans-serif';
+    ctx.fillStyle = '#95a1b6'; ctx.font = '11px sans-serif';
     ctx.fillText('0,0', X(0) - 4, Y(0) + 14);
     ctx.fillText(bx + ' mm', X(bx) - 34, Y(0) + 14);
     const b = a.bounds;
     const inside = b.minX >= -0.01 && b.minY >= -0.01 && b.maxX <= bx + 0.01 && b.maxY <= by + 0.01;
-    ctx.fillStyle = inside ? 'rgba(180,83,9,.12)' : 'rgba(180,35,24,.15)';
+    ctx.fillStyle = inside ? 'rgba(255,184,77,.12)' : 'rgba(255,90,106,.15)';
     ctx.fillRect(X(b.minX), Y(b.maxY), (b.maxX - b.minX) * sc, (b.maxY - b.minY) * sc);
-    ctx.strokeStyle = inside ? '#b45309' : '#b42318'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = inside ? '#ffb84d' : '#ff5a6a'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
     ctx.strokeRect(X(b.minX), Y(b.maxY), (b.maxX - b.minX) * sc, (b.maxY - b.minY) * sc);
     ctx.setLineDash([]);
     // origin marker
-    ctx.fillStyle = '#157347'; ctx.beginPath(); ctx.arc(X(0), Y(0), 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3dffc2'; ctx.beginPath(); ctx.arc(X(0), Y(0), 4, 0, Math.PI * 2); ctx.fill();
     return inside;
   }
 

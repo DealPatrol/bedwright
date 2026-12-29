@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Bedwright — Photo to 3D Print, Map Prints &amp; 10,000 Free Designs</title>
 <meta name="description" content="Turn a photo into a 3D print: Bedwright makes the 3D model, sizes it for your printer, adds a flat base and splits up to 4 colours, then slices it or sends it to Bambu Studio. A helper answers print questions. Also make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#1a1612">
-<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#05070c">
+<meta name="color-scheme" content="dark">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/SpaceGrotesk-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/bw-app.css">
 <link rel="stylesheet" href="css/bw-photo3d.css">
 <script src="js/bw-profiles.js"></script>
 <script src="js/bw-export.js"></script>
@@ -29,7 +31,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bedwright">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bedwright">
 <meta property="og:url" content="https://bedwright.vercel.app/">
@@ -72,279 +74,79 @@
   ]
 }
 </script>
-<style>
-  :root {
-    --bg: #f7f4ef;
-    --ink: #1a1612;
-    --brass: #b08d57;
-    --paper: #ffffff;
-    --muted: #6b645c;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    padding: 16px;
-    padding-bottom: 40px;
-  }
-  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.3px; }
-  .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
-  .card { background: var(--paper); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-  select, input, textarea { width: 100%; padding: 12px; border: 1px solid #e5e0d8; border-radius: 10px; font-size: 16px; background: #faf9f7; }
-  .row { display: flex; gap: 10px; }
-  .row > div { flex: 1; }
-  button { width: 100%; padding: 16px; background: var(--ink); color: white; border: none; border-radius: 12px; font-size: 17px; font-weight: 600; margin-top: 8px; }
-  button:active { opacity: 0.85; }
-  .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
-  .mode-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
-  .mode-tab { flex: 1; width: auto; margin-top: 0; padding: 12px 4px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .mode-tabs { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-top: -8px; }
-  .hero .sub { margin-bottom: 8px; line-height: 1.45; }
-  .free-pill { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 700; background: var(--brass); color: #fff; border-radius: 999px; padding: 2px 9px; margin-left: 6px; letter-spacing: 0; }
-  .hero-points { list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
-  .hero-points li { padding-left: 16px; position: relative; margin: 2px 0; }
-  .hero-points li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--brass); }
-  .hero-points strong { color: var(--ink); font-weight: 600; }
-  .bw-toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); max-width: calc(100% - 32px); background: var(--ink); color: #fff; font-size: 14px; line-height: 1.4; padding: 12px 16px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
-  .bw-toast.show { opacity: 1; }
-  .bw-toast.err { background: #a3261c; }
-  .stl-busy { opacity: 0.6; }
-  #stlLayerCanvas { touch-action: pan-y; }
-  #faq details { border-bottom: 1px solid #f0ece6; padding: 10px 0; font-size: 14px; }
-  #faq summary { cursor: pointer; }
-  #faq p { margin: 8px 0 0; }
-  .site-footer { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; margin-top: 18px; }
-  .site-footer a { color: var(--muted); }
-  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
-  .mode-tab.active { background: var(--ink); color: white; }
-  .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .photo-card { border-radius: 12px; overflow: hidden; border: 2px solid transparent; background: #fff; cursor: pointer; position: relative; }
-  .photo-card.active { border-color: var(--brass); }
-  .photo-card img { width: 100%; height: 140px; object-fit: cover; display: block; }
-  .photo-card .label { padding: 8px; font-size: 13px; font-weight: 500; text-align: center; }
-  .photo-card .settings-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,0.7); color: white; font-size: 10px; padding: 3px 6px; border-radius: 8px; }
-  .settings-bar { display: flex; gap: 10px; margin-top: 12px; }
-  .settings-bar > div { flex: 1; text-align: center; }
-  .settings-bar .val { font-size: 20px; font-weight: 600; }
-  .settings-bar .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-  .cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
-  .cat-tab { padding: 8px 14px; border-radius: 20px; background: #f0ece6; font-size: 13px; white-space: nowrap; border: none; }
-  .cat-tab.active { background: var(--ink); color: white; }
-
-  /* Design library */
-  .mode-tab-designs { background: var(--brass); color: #fff; }
-  .mode-tab-designs.active { background: var(--ink); }
-  .dz-hero { background: var(--ink); color: #fff; border-radius: 20px; padding: 20px 16px 14px; margin-bottom: 12px; }
-  .dz-kicker { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--brass); }
-  .dz-title { font-size: 28px; line-height: 1.05; letter-spacing: -0.8px; margin: 6px 0 8px; font-weight: 800; }
-  .dz-title span { color: var(--brass); }
-  .dz-sub { font-size: 14px; line-height: 1.45; color: #d9d2c6; margin: 0 0 12px; }
-  .dz-search input { background: #fff; border: none; font-size: 17px; padding: 14px; border-radius: 14px; }
-  .dz-styles { display: flex; gap: 6px; margin-top: 10px; }
-  .dz-style { width: auto; flex: 1; margin: 0; padding: 9px 6px; font-size: 14px; border-radius: 999px; background: #2e2822; color: #fff; }
-  .dz-style.active { background: var(--brass); }
-  .dz-cats .cat-tab { width: auto; margin: 0; color: var(--ink); font-weight: 600; }
-  .dz-cats .cat-tab.active { color: #fff; }
-  .dz-cats .cat-tab small { opacity: 0.6; font-weight: 500; margin-left: 4px; }
-  .dz-count { font-size: 13px; color: var(--muted); margin: 2px 2px 8px; }
-  .dz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .dz-card { width: auto; margin: 0; padding: 12px 6px 8px; background: #fff; color: var(--ink); border-radius: 14px; border: 2px solid transparent; font-size: 11px; font-weight: 500; line-height: 1.2; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-  .dz-card img { width: 56px; height: 56px; display: block; margin: 0 auto 6px; }
-  .dz-card span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dz-card.active { border-color: var(--brass); }
-  .dz-detail { position: relative; border: 3px solid var(--ink); scroll-margin-top: 72px; }
-  .dz-close { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; padding: 0; margin: 0; border-radius: 50%; background: #f0ece6; color: var(--ink); font-size: 22px; line-height: 1; }
-  .dz-detail-row { display: flex; gap: 14px; align-items: center; }
-  .dz-detail-img { flex: 0 0 120px; height: 120px; background: #f7f4ef; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
-  .dz-detail-img img { width: 96px; height: 96px; }
-  .dz-detail-info h3 { margin: 0 34px 4px 0; font-size: 20px; letter-spacing: -0.3px; }
-  .dz-meta { font-size: 13px; color: var(--muted); line-height: 1.4; }
-  .dz-credit { font-size: 12px; margin-top: 6px; line-height: 1.4; }
-  .dz-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-  .dz-actions button { margin: 0; font-size: 15px; padding: 14px 8px; }
-  .dz-actions button:first-child { grid-column: 1 / -1; background: var(--brass); }
-  .dz-actions .dz-alt { background: var(--ink); }
-  .dz-actions .btn-secondary { grid-column: 1 / -1; }
-  .dz-status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 1em; }
-  .dz-picked { font-size: 14px; margin-bottom: 4px; }
-  @media (min-width: 700px) { .dz-title { font-size: 40px; } .dz-actions { grid-template-columns: repeat(4, 1fr); } .dz-actions button:first-child, .dz-actions .btn-secondary { grid-column: auto; } }
-  /* Bedwright additions */
-  .printer-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-  .printer-tab { flex: 1; padding: 12px 8px; border-radius: 12px; background: #f0ece6; color: var(--ink); text-align: center; font-weight: 500; font-size: 15px; cursor: pointer; margin-top: 0; }
-  .printer-tab.active { background: var(--brass); color: white; }
-  .spec-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.5; }
-  .spec-list li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid #f0ece6; padding: 6px 0; }
-  .spec-list li span:first-child { color: var(--muted); }
-  .spec-list li span:last-child { text-align: right; font-weight: 500; }
-  .btn-secondary { background: #f0ece6; color: var(--ink); }
-  .btn-danger { background: #a3261c; }
-  .btn-row { display: flex; gap: 8px; }
-  .btn-row button { flex: 1; }
-  a.btn-link { display: block; width: 100%; box-sizing: border-box; padding: 16px; background: var(--ink); color: white; border-radius: 12px; font-size: 17px; font-weight: 600; margin-top: 8px; text-align: center; text-decoration: none; }
-  a.btn-link.secondary { background: #f0ece6; color: var(--ink); }
-  .help h3 { font-size: 16px; margin: 14px 0 4px; }
-  .help ol, .help ul { margin: 4px 0 0 18px; padding: 0; font-size: 14px; line-height: 1.5; }
-  .help p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
-  .safety { border-left: 4px solid #a3261c; }
-  .safety h3 { margin: 0 0 4px; font-size: 16px; }
-  .exp-badge { display: inline-block; background: #fff3cd; color: #7a5b00; border: 1px solid #e6cf7a; border-radius: 8px; font-size: 11px; font-weight: 600; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
-  .laser-send { margin-top: 14px; border-top: 1px solid #f0ece6; padding-top: 10px; }
-  .laser-send h3 { font-size: 16px; margin: 0 0 4px; }
-  #laserLog, #enderGcodeInfo { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #1a1612; color: #e8e2d8; border-radius: 10px; padding: 8px; height: 110px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
-  .status-pill { font-size: 13px; font-weight: 600; margin-top: 6px; }
-  button:disabled { opacity: 0.45; }
-  .small-label { font-size: 13px; font-weight: 500; margin: 10px 0 6px; display: block; }
-  canvas.preview { width: 100%; max-width: 320px; display: block; margin: 8px auto 0; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; }
-
-  .mf-row { border-bottom: 1px solid #f0ece6; padding: 10px 0; }
-  .mf-title { font-weight: 600; font-size: 15px; word-break: break-word; }
-  .mf-tag { font-weight: 500; font-size: 11px; color: var(--muted); background: #f0ece6; border-radius: 8px; padding: 2px 6px; margin-left: 4px; }
-  .mf-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .mf-btns button { width: auto; flex: 1 1 28%; padding: 10px 6px; font-size: 14px; margin-top: 0; }
-  select { width: 100%; padding: 12px; border: 1px solid #e5e0d8; border-radius: 10px; font-size: 16px; background: #faf9f7; }
-  .mode-tab { font-size: 15px; }
-
-  /* In-app Ender STL Slicer */
-  .stl-canvas { width: 100%; max-width: 360px; display: block; margin: 8px auto 0; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
-  .stl-dims { font-size: 14px; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; padding: 10px 12px; margin-top: 8px; line-height: 1.4; }
-  .stl-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
-  .stl-badge.ok { background: #e6f4ea; color: #157347; }
-  .stl-badge.err { background: #fde8e8; color: #b42318; }
-  .stl-warn-box { font-size: 13px; background: #fff7e6; border: 1px solid #f0c36d; color: #7a4f01; border-radius: 10px; padding: 10px 12px; margin-top: 8px; line-height: 1.4; }
-  .stl-warn-box.err { background: #fde8e8; border-color: #f19999; color: #8c1d18; }
-  .stl-mini-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
-  .stl-mini-row button { width: 100%; padding: 10px 4px; font-size: 13px; font-weight: 600; margin-top: 0; border-radius: 10px; background: #f0ece6; color: var(--ink); }
-  .stl-scale-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
-  .stl-scale-row input { flex: 1 1 80px; min-width: 0; }
-  .stl-scale-row button { width: auto; flex: 1 1 95px; padding: 10px 6px; font-size: 13px; font-weight: 600; margin-top: 0; border-radius: 10px; background: #f0ece6; color: var(--ink); }
-  .stl-progress-wrap { margin-top: 10px; }
-  .stl-progress-track { width: 100%; height: 10px; background: #ece6dc; border-radius: 999px; overflow: hidden; }
-  .stl-progress-fill { height: 100%; width: 0%; background: var(--brass); transition: width 0.15s ease; }
-  .stl-progress-text { font-size: 12px; color: var(--muted); margin-top: 5px; text-align: center; }
-  .stl-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-  .stl-stat { background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; padding: 8px 10px; text-align: center; }
-  .stl-stat .v { font-size: 15px; font-weight: 600; }
-  .stl-stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
-  .stl-models { margin-top: 10px; padding: 10px; border: 1px solid #e5e0d8; border-radius: 10px; background: #faf9f7; }
-  .stl-model-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-  .stl-model-row { display: flex; gap: 6px; align-items: stretch; }
-  .stl-model-row button { margin-top: 0; border-radius: 10px; font-weight: 600; min-height: 44px; }
-  .stl-model-pick { flex: 1 1 auto; text-align: left; padding: 10px 12px; font-size: 14px; background: #f0ece6; color: var(--ink); }
-  .stl-model-pick.active { background: #e8dcc4; outline: 2px solid var(--brass); }
-  .stl-model-pick small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
-  .stl-model-remove { flex: 0 0 84px; padding: 10px 6px; font-size: 14px; background: #fde8e8; color: #8c1d18; }
-  .stl-model-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-  .stl-model-actions button, .stl-copy-row button { width: 100%; margin-top: 0; min-height: 46px; padding: 10px 6px; font-size: 15px; font-weight: 600; border-radius: 10px; background: #f0ece6; color: var(--ink); }
-  .stl-copy-row { display: grid; grid-template-columns: auto 70px 1fr; gap: 6px; align-items: center; margin-top: 8px; }
-  .stl-copy-row label { font-size: 13px; font-weight: 600; }
-  .stl-copy-row input { min-height: 44px; margin: 0; }
-  .stl-arrange-msg { font-size: 13px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #e6f4ea; color: #157347; line-height: 1.4; }
-  .stl-arrange-msg.err { background: #fde8e8; color: #8c1d18; }
-  .stl-layer-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  .stl-layer-ctrl button { width: 42px; flex: 0 0 42px; padding: 10px 0; margin-top: 0; font-size: 18px; background: #f0ece6; color: var(--ink); border-radius: 10px; }
-  .stl-layer-ctrl input[type="range"] { flex: 1; padding: 0; border: none; background: transparent; accent-color: var(--brass); }
-  .stl-legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
-  .stl-legend span { display: inline-flex; align-items: center; gap: 4px; }
-  .stl-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-
-  /* One tap */
-  .photo-card { display: block; width: 100%; padding: 0; margin: 0; font: inherit; color: inherit; text-align: center; -webkit-appearance: none; appearance: none; }
-  .photo-card:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
-  .photo-card .tap-hint { display: block; padding: 0 8px 8px; font-size: 11px; color: var(--muted); }
-  .onetap-status { border-radius: 10px; padding: 10px 12px; margin: 10px 0 6px; font-size: 14px; line-height: 1.45; background: #eef6ef; border: 1px solid #b9d8bd; color: #1d4d27; }
-  .onetap-status.warn { background: #fff6e5; border-color: #e6c98a; color: #6b4a00; }
-  .onetap-status.busy { background: #eef2f8; border-color: #b9c6dc; color: #243b5a; }
-  .onetap-status.err { background: #fdecea; border-color: #e6a9a3; color: #8a1f16; }
-  .onetap-status:empty { display: none; }
-  .device-note { border-left: 4px solid var(--brass); padding: 6px 10px; background: #faf6ee; border-radius: 6px; }
-  #laserStopBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: none; gap: 10px; align-items: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #1a1612; color: #fff; box-shadow: 0 -2px 12px rgba(0,0,0,0.3); }
-  #laserStopBar.show { display: flex; }
-  #laserStopBar span { flex: 1; font-size: 13px; line-height: 1.35; }
-  #laserStopBar button { width: auto; min-width: 110px; margin: 0; background: #c62828; color: #fff; }
-  #enderReadyGrid .photo-card img, #enderReadyGrid .photo-card svg { width: 100%; height: 140px; display: block; background: #f3efe8; }
-  .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .trace-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .trace-preview canvas { width: 100%; background: #fff; border: 1px solid #e5e0d8; border-radius: 10px; }
-  details.custom-box { margin-top: 10px; }
-  details.custom-box summary { cursor: pointer; font-size: 14px; font-weight: 600; }
-  .gen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .gen-card .tap-hint { min-height: 3.2em; }
-  .gen-thumb { height: 92px; background: linear-gradient(160deg, #f3efe8, #e7dcc8); }
-  .gen-thumb-keychain { background: radial-gradient(circle at 22% 50%, #f3efe8 0 10px, transparent 11px), linear-gradient(160deg, #e8d3a6, #c9a15a); }
-  .gen-thumb-qr { background: repeating-linear-gradient(90deg, #1a1612 0 8px, #f7f4ef 8px 16px), #f7f4ef; }
-  .gen-thumb-tags { background: repeating-linear-gradient(#d7c4a3 0 18px, #f3efe8 18px 24px); }
-  .gen-thumb-box { background: linear-gradient(135deg, #c9a15a 0 48%, #8a6a32 48% 52%, #e8d3a6 52%); }
-  .gen-thumb-cookie { background: radial-gradient(circle at 50% 55%, #f3efe8 0 22px, #c97b7b 23px 34px, #f3efe8 35px); }
-  .gen-thumb-litho { background: linear-gradient(90deg, #2a241c, #c9a15a, #f7f4ef); }
-  .gen-premium { grid-column: 1 / -1; border: 2px solid #c9a15a; }
-  .gen-premium .gen-thumb { height: 128px; }
-  .gen-premium .label { font-size: 17px; }
-  .gen-premium .settings-badge { background: linear-gradient(90deg, #8a6a32, #c9a15a); }
-  .gen-thumb-terrain { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23e9f0f7'/%3E%3Cpath d='M0 128 L0 96 L40 84 L70 92 L110 58 L140 72 L180 30 L210 52 L240 40 L270 70 L310 54 L350 80 L400 70 L400 128Z' fill='%238B6A43'/%3E%3Cpath d='M180 30 L196 44 L188 46 L170 42Z M240 40 L252 50 L232 48Z' fill='%23F2F2EE'/%3E%3Cpath d='M0 128 L0 104 L60 96 L120 100 L200 90 L280 98 L340 94 L400 102 L400 128Z' fill='%234E9A4A'/%3E%3Cpath d='M0 128 L0 116 L400 112 L400 128Z' fill='%233A7BD5'/%3E%3C/svg%3E") center / cover; }
-  .gen-thumb-city { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%231F2430'/%3E%3Cpath d='M150 30 C180 50 220 50 255 34 L258 46 C220 62 180 62 148 42Z' fill='%233A7BD5'/%3E%3Cg stroke='%23F4F1EA' stroke-width='3' fill='none'%3E%3Cpath d='M150 64 L250 64 M200 10 L200 118 M160 96 L240 36 M165 40 L238 96 M175 18 L175 112 M225 18 L225 112 M146 84 L254 84'/%3E%3C/g%3E%3Ccircle cx='200' cy='64' r='58' fill='none' stroke='%23F4F1EA' stroke-width='4'/%3E%3C/svg%3E") center / cover; }
-  .gen-thumb-stars { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%23141B2D'/%3E%3Ccircle cx='200' cy='64' r='55' fill='none' stroke='%23F6E7A8' stroke-width='3'/%3E%3Cg fill='%23F6E7A8'%3E%3Ccircle cx='170' cy='40' r='2.6'/%3E%3Ccircle cx='186' cy='52' r='2'/%3E%3Ccircle cx='204' cy='50' r='2.2'/%3E%3Ccircle cx='220' cy='62' r='3'/%3E%3Ccircle cx='232' cy='84' r='2'/%3E%3Ccircle cx='175' cy='88' r='1.6'/%3E%3Ccircle cx='160' cy='70' r='1.4'/%3E%3Ccircle cx='214' cy='96' r='1.6'/%3E%3Ccircle cx='240' cy='44' r='1.4'/%3E%3Ccircle cx='196' cy='78' r='1.2'/%3E%3C/g%3E%3Cpath d='M170 40 L186 52 L204 50 L220 62 L232 84' stroke='%23C9D3E8' stroke-width='1.2' fill='none'/%3E%3C/svg%3E") center / cover; }
-  .map-promo { background: #1a1612; color: #fff; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
-  .map-promo-k { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #e0c48c; margin-bottom: 10px; }
-  .map-promo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .map-promo-tile { display: flex; flex-direction: column; justify-content: flex-end; min-height: 108px; border-radius: 14px; padding: 10px; color: #fff; text-decoration: none; background-size: cover; background-position: center; box-shadow: inset 0 -60px 50px -20px rgba(0,0,0,.65); }
-  .map-promo-tile b { font-size: 15px; line-height: 1.1; }
-  .map-promo-tile span { font-size: 11px; opacity: .85; margin-top: 3px; }
-  .mp-terrain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23e9f0f7'/%3E%3Cpath d='M0 128 L0 96 L40 84 L70 92 L110 58 L140 72 L180 30 L210 52 L240 40 L270 70 L310 54 L350 80 L400 70 L400 128Z' fill='%238B6A43'/%3E%3Cpath d='M180 30 L196 44 L188 46 L170 42Z M240 40 L252 50 L232 48Z' fill='%23F2F2EE'/%3E%3Cpath d='M0 128 L0 104 L60 96 L120 100 L200 90 L280 98 L340 94 L400 102 L400 128Z' fill='%234E9A4A'/%3E%3Cpath d='M0 128 L0 116 L400 112 L400 128Z' fill='%233A7BD5'/%3E%3C/svg%3E"); background-color: #8B6A43; }
-  .mp-city { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%231F2430'/%3E%3Cpath d='M150 30 C180 50 220 50 255 34 L258 46 C220 62 180 62 148 42Z' fill='%233A7BD5'/%3E%3Cg stroke='%23F4F1EA' stroke-width='3' fill='none'%3E%3Cpath d='M150 64 L250 64 M200 10 L200 118 M160 96 L240 36 M165 40 L238 96 M175 18 L175 112 M225 18 L225 112 M146 84 L254 84'/%3E%3C/g%3E%3Ccircle cx='200' cy='64' r='58' fill='none' stroke='%23F4F1EA' stroke-width='4'/%3E%3C/svg%3E"); background-color: #1F2430; }
-  .mp-stars { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 128' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='128' fill='%23f3efe8'/%3E%3Ccircle cx='200' cy='64' r='58' fill='%23141B2D'/%3E%3Ccircle cx='200' cy='64' r='55' fill='none' stroke='%23F6E7A8' stroke-width='3'/%3E%3Cg fill='%23F6E7A8'%3E%3Ccircle cx='170' cy='40' r='2.6'/%3E%3Ccircle cx='186' cy='52' r='2'/%3E%3Ccircle cx='204' cy='50' r='2.2'/%3E%3Ccircle cx='220' cy='62' r='3'/%3E%3Ccircle cx='232' cy='84' r='2'/%3E%3Ccircle cx='175' cy='88' r='1.6'/%3E%3Ccircle cx='160' cy='70' r='1.4'/%3E%3Ccircle cx='214' cy='96' r='1.6'/%3E%3Ccircle cx='240' cy='44' r='1.4'/%3E%3Ccircle cx='196' cy='78' r='1.2'/%3E%3C/g%3E%3Cpath d='M170 40 L186 52 L204 50 L220 62 L232 84' stroke='%23C9D3E8' stroke-width='1.2' fill='none'/%3E%3C/svg%3E"); background-color: #141B2D; }
-  .map-search { display: flex; gap: 8px; }
-  .map-search input { flex: 1; margin: 0; }
-  .map-search button { width: auto; padding: 0 18px; margin: 0; }
-  .map-note { font-size: 13px; min-height: 1.2em; margin: 6px 0 10px; color: #4a4238; }
-  .map-note.busy { color: #8a6a32; }
-  .map-note.err { color: #b03a2e; }
-  .map-note.warn { color: #9a6b00; }
-  .map-guide { background: #fbf7ef; border: 1px solid #e7dcc8; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
-  .map-guide ol { margin: 6px 0 0 18px; padding: 0; }
-  .map-guide li span { color: #7a6f60; }
-  .map-credit { font-size: 12px; }
-  .gen-thumb-badge { background: radial-gradient(circle at 50% 50%, #1a1612 0 16px, #c9a15a 17px 34px, #f3efe8 35px); }
-  .gen-preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .gen-preview-row canvas { width: 100%; background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; touch-action: none; }
-  .gen-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
-  .gen-check input { width: auto; }
-  @media (max-width: 520px) {
-    .gen-preview-row { grid-template-columns: 1fr; }
-    .mode-tab { font-size: 12px; padding: 11px 2px; }
-  }
-</style>
 </head>
 <body>
 
-<header class="hero">
-  <h1>Bedwright <span class="free-pill">Free</span></h1>
-  <p class="sub">Turn a photo into a 3D print, or make laser and 3D print files on your phone. Pick a design or bring your own, and get files that are ready to run. Works with common GRBL lasers, CO2 export workflows, FDM printers and the Autodesk Ember.</p>
-  <ul class="hero-points">
-    <li><strong>Photo to 3D:</strong> add a photo, pick your printer, print. Sizing, base and colours are set up for you</li>
-    <li><strong>Designs:</strong> 10,000+ free silhouettes and line art in 28 categories, licensed for items you sell</li>
-    <li><strong>Laser:</strong> any design, your SVGs or photos, as GRBL G-code, SVG or DXF</li>
-    <li><strong>3D printers:</strong> slice STL or 3MF in the browser, or make a name keychain</li>
-    <li><strong>Map prints:</strong> 3D terrain maps of any place or state, city street maps and star map night lights</li>
-    <li><strong>Generators:</strong> 3D badges from any design, keychains, QR plaques, tags, boxes, cookie cutters and lithophanes</li>
-    <li><strong>Private:</strong> no sign-up for the free tools, files stay on your device, works offline once loaded</li>
-  </ul>
+<header class="hero appbar">
+  <div class="appbar-inner">
+  <a class="brand" href="#home" aria-label="Bedwright home">
+    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="bwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3dffc2"/><stop offset=".45" stop-color="#22e4ff"/><stop offset="1" stop-color="#8b6cff"/></linearGradient></defs><path d="M20 2.5 35.2 11.3v17.4L20 37.5 4.8 28.7V11.3z" fill="#0b1020" stroke="url(#bwg)" stroke-width="2.4" stroke-linejoin="round"/><path d="M14 13h12l-3 7h-6z" fill="url(#bwg)"/><path d="M20 20v6" stroke="url(#bwg)" stroke-width="2.4" stroke-linecap="round"/><path d="M12.5 29.5h15" stroke="#22e4ff" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></svg>
+    <span class="brand-name">Bed<i>wright</i></span>
+  </a>
+  <button type="button" class="appbar-files" id="filesMode" onclick="setModeFiles()" aria-pressed="false" aria-label="My files" title="My files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+  </div>
 </header>
 
 <nav class="mode-tabs" aria-label="Sections">
-  <button type="button" class="mode-tab mode-tab-photo" id="photoMode" onclick="setMode('photo')" aria-pressed="false">Photo to 3D</button>
-  <button type="button" class="mode-tab mode-tab-designs" id="designsMode" onclick="setMode('designs')" aria-pressed="false">Designs</button>
-  <button type="button" class="mode-tab active" id="laserMode" onclick="setMode('laser')" aria-pressed="true">Laser</button>
-  <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false">3D Print</button>
-  <button type="button" class="mode-tab" id="generatorsMode" onclick="setMode('generators')" aria-pressed="false">Generators</button>
-  <button type="button" class="mode-tab" id="filesMode" onclick="setModeFiles()" aria-pressed="false">My files</button>
+  <button type="button" class="mode-tab" id="homeMode" onclick="setMode('home')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></button>
+  <button type="button" class="mode-tab mode-tab-photo" id="photoMode" onclick="setMode('photo')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg><span>Photo&nbsp;3D</span></button>
+  <button type="button" class="mode-tab" id="designsMode" onclick="setMode('designs')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M6.5 14 10 20.5H3z"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Designs</span></button>
+  <button type="button" class="mode-tab" id="generatorsMode" onclick="setMode('generators')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8 4 7.3v9.4l8 4.5 8-4.5V7.3z"/><path d="M4 7.3 12 12l8-4.7M12 12v9.2"/></svg><span>Make</span></button>
+  <button type="button" class="mode-tab" id="laserMode" onclick="setMode('laser')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="6.5" rx="1.5"/><path d="M12 9v6.5"/><path d="M12 15.5 8.5 20M12 15.5l3.5 4.5M12 15.5V21"/><path d="M4 21h16"/></svg><span>Laser</span></button>
+  <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="17" height="18" rx="2"/><path d="M3.5 7.5h17"/><path d="M10 7.5v3h4v-3"/><path d="M12 10.5v2.5"/><path d="M7.5 17.5h9"/></svg><span>3D Print</span></button>
 </nav>
+
+<main id="homeSection" style="display:none">
+  <section class="home-hero">
+    <div class="kicker"><span class="live" aria-hidden="true"></span>Free · No sign-up · Runs on your phone</div>
+    <h1 class="home-title">Make it <span class="grad-text">real.</span></h1>
+    <p class="home-lead">Turn a photo, a design or a map into a file your 3D printer or laser can run. Pick what you want to make and Bedwright sets up the rest.</p>
+    <ul class="home-stats" aria-label="What is inside">
+      <li><b id="homeDesignCount">10,000+</b> free designs</li>
+      <li><b>25+</b> lasers &amp; printers</li>
+      <li><b>0</b> uploads</li>
+    </ul>
+  </section>
+
+  <div class="home-split">
+    <a class="launch-main" href="#photo">
+      <span class="go" aria-hidden="true">→</span>
+      <span class="tag">Photo to 3D print</span>
+      <span class="t">Snap a photo.<br><span class="grad-text">Print the real thing.</span></span>
+      <span class="d">Bedwright builds the 3D model, sizes it for your printer, flattens the base and splits up to 4 filament colours.</span>
+      <span class="launch-flow" aria-hidden="true"><span>Photo</span><span>Model</span><span>Machine</span><span>Print</span></span>
+      <svg class="launch-cube" viewBox="0 0 240 240" aria-hidden="true"><defs><linearGradient id="bwv" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8b6cff"/><stop offset=".55" stop-color="#22e4ff"/><stop offset="1" stop-color="#3dffc2"/></linearGradient></defs><g fill="none" stroke="url(#bwv)" stroke-width="2"><ellipse cx="120" cy="188.0" rx="49.8" ry="11.0" opacity="0.35"/><ellipse cx="120" cy="177.5" rx="52.6" ry="11.6" opacity="0.39"/><ellipse cx="120" cy="167.0" rx="55.1" ry="12.1" opacity="0.44"/><ellipse cx="120" cy="156.5" rx="57.0" ry="12.5" opacity="0.48"/><ellipse cx="120" cy="146.0" rx="58.5" ry="12.9" opacity="0.52"/><ellipse cx="120" cy="135.5" rx="59.4" ry="13.1" opacity="0.57"/><ellipse cx="120" cy="125.0" rx="59.7" ry="13.1" opacity="0.61"/><ellipse cx="120" cy="114.5" rx="59.3" ry="13.1" opacity="0.65"/><ellipse cx="120" cy="104.0" rx="58.3" ry="12.8" opacity="0.70"/><ellipse cx="120" cy="93.5" rx="56.7" ry="12.5" opacity="0.74"/><ellipse cx="120" cy="83.0" rx="54.5" ry="12.0" opacity="0.78"/><ellipse cx="120" cy="72.5" rx="51.7" ry="11.4" opacity="0.83"/><ellipse cx="120" cy="62.0" rx="48.4" ry="10.6" opacity="0.87"/><ellipse cx="120" cy="51.5" rx="44.6" ry="9.8" opacity="0.91"/><ellipse cx="120" cy="41.0" rx="40.5" ry="8.9" opacity="0.96"/><ellipse cx="120" cy="30.5" rx="36.0" ry="7.9" opacity="1.00"/></g><path d="M104 8h32l-6 14h-20z" fill="url(#bwv)"/><path d="M120 22v4" stroke="#3dffc2" stroke-width="2" stroke-dasharray="3 4"/></svg>
+    </a>
+    <div class="launch-grid">
+      <a class="launch-tile v" href="#designs"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M6.5 14 10 20.5H3z"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="t">Designs</span><span class="d">10,000+ free designs you can sell</span></a>
+      <a class="launch-tile m" href="#make/terrain"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5 9 3.5l6 3 6-3v14l-6 3-6-3-6 3z"/><path d="M9 3.5v14M15 6.5v14"/></svg></span><span class="t">Map prints</span><span class="d">3D terrain, city streets, star maps</span></a>
+      <a class="launch-tile h" href="#laser"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="6.5" rx="1.5"/><path d="M12 9v6.5"/><path d="M12 15.5 8.5 20M12 15.5l3.5 4.5M12 15.5V21"/><path d="M4 21h16"/></svg></span><span class="t">Laser</span><span class="d">One-tap G-code, SVG and DXF</span></a>
+      <a class="launch-tile" href="#ender"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="17" height="18" rx="2"/><path d="M3.5 7.5h17"/><path d="M10 7.5v3h4v-3"/><path d="M12 10.5v2.5"/><path d="M7.5 17.5h9"/></svg></span><span class="t">Slice STL / 3MF</span><span class="d">Slicer with supports, on your phone</span></a>
+      <a class="launch-tile p" href="#generators"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 11-11"/><path d="m14 4 1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/><path d="m19 11 .7-1.3L21 9l-1.3-.7L19 7l-.7 1.3L17 9l1.3.7z"/></svg></span><span class="t">Makers</span><span class="d">Keychains, QR plaques, badges, lithophanes</span></a>
+      <a class="launch-tile" href="#files"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="t">My files</span><span class="d">Your SVGs, photos and models</span></a>
+    </div>
+  </div>
+
+  <h2 class="home-h2">Premium map prints <small>Free</small></h2>
+  <div class="map-promo" aria-label="Premium map prints">
+    <div class="map-promo-row">
+      <a href="#make/terrain" class="map-promo-tile mp-terrain"><b>3D terrain map</b><span>Any mountain, lake or US state</span></a>
+      <a href="#make/city" class="map-promo-tile mp-city"><b>City street map</b><span>Every street, in colour</span></a>
+      <a href="#make/stars" class="map-promo-tile mp-stars"><b>Star map light</b><span>The sky on your date</span></a>
+    </div>
+  </div>
+
+  <ul class="home-trust">
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><span><b>Private by default</b>Free tools need no account. Files are built and kept on your device.</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/></svg></span><span><b>Works offline</b>After one visit it opens in the shop with no signal. Add it to your home screen.</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/></svg></span><span><b>Your machines</b>Ender, Prusa, Bambu, Elegoo, Anycubic, Voron, Acmer, xTool, Ortur, Atomstack, Sculpfun, Creality Falcon and more.</span></li>
+  </ul>
+</main>
 
 <div id="photoSection" style="display:none"></div>
 
 <div id="laserSection">
+  <div class="sec-head"><div class="kicker">Laser</div><h2>Engrave &amp; cut anything</h2><p>Pick your laser, tap a design, get G-code. SVG and DXF for LightBurn too.</p></div>
   <div class="card" id="laserProfileCard">
     <label for="laserProfileSelect">My Laser</label>
     <select id="laserProfileSelect"></select>
@@ -364,35 +166,13 @@
     </details>
   </div>
   <div class="card">
-    <label>Material presets for this laser</label>
-    <div class="row">
-      <div><span class="small-label">Material</span><select id="matSelect"></select></div>
-      <div><span class="small-label">Operation</span><select id="matOp"><option value="engrave">Engrave</option><option value="cut">Cut</option></select></div>
-    </div>
-    <p class="note" id="matPresetOut">Starting points only. Test on scrap first.</p>
-    <button type="button" class="btn-secondary" onclick="bwApplyMaterialPreset()">Apply preset to the selected design</button>
-    <button type="button" class="btn-secondary" onclick="bwSaveMaterialPreset()">Save my verified preset</button>
-  </div>
-  <div class="card">
-    <label>Material test grid</label>
-    <p class="note">One tap builds a power-vs-speed grid sized to the selected laser. Rows are power, columns are speed. Always test on scrap.</p>
-    <button type="button" onclick="bwMakeTestGrid()">Make material test grid</button>
-    <canvas class="preview" id="testGridPreview" width="320" height="240"></canvas>
-    <p class="note" id="testGridStatus"></p>
-    <div class="btn-row" id="testGridActions" style="display:none;">
-      <button type="button" onclick="bwDownloadTestGrid('gcode')">Download .gcode</button>
-      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('svg')">SVG</button>
-      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('dxf')">DXF</button>
-    </div>
-  </div>
-  <div class="card">
     <label>Pick a design. One tap makes its G-code.</label>
     <p class="note device-note" id="laserDeviceNote"></p>
     <div class="cat-tabs" id="laserCats"></div>
     <div class="photo-grid" id="laserPhotos"></div>
   </div>
   <div class="card" id="laserDetails" style="display:none;">
-    <img id="laserSelectedImg" style="width:100%; border-radius:12px; max-height:220px; object-fit:cover;">
+    <img id="laserSelectedImg" alt="">
     <h3 id="laserSelectedName" style="margin:10px 0 4px;"></h3>
     <p class="note" id="laserSelectedDesc"></p>
     <div class="settings-bar" id="laserSettings"></div>
@@ -438,21 +218,47 @@
       <div id="laserLog" aria-live="polite"></div>
     </div>
   </div>
+  <details class="bw-tune">
+    <summary>Material presets &amp; test grid <small>Dial in power and speed</small></summary>
+  <div class="card">
+    <label>Material presets for this laser</label>
+    <div class="row">
+      <div><span class="small-label">Material</span><select id="matSelect"></select></div>
+      <div><span class="small-label">Operation</span><select id="matOp"><option value="engrave">Engrave</option><option value="cut">Cut</option></select></div>
+    </div>
+    <p class="note" id="matPresetOut">Starting points only. Test on scrap first.</p>
+    <button type="button" class="btn-secondary" onclick="bwApplyMaterialPreset()">Apply preset to the selected design</button>
+    <button type="button" class="btn-secondary" onclick="bwSaveMaterialPreset()">Save my verified preset</button>
+  </div>
+  <div class="card">
+    <label>Material test grid</label>
+    <p class="note">One tap builds a power-vs-speed grid sized to the selected laser. Rows are power, columns are speed. Always test on scrap.</p>
+    <button type="button" onclick="bwMakeTestGrid()">Make material test grid</button>
+    <canvas class="preview" id="testGridPreview" width="320" height="240"></canvas>
+    <p class="note" id="testGridStatus"></p>
+    <div class="btn-row" id="testGridActions" style="display:none;">
+      <button type="button" onclick="bwDownloadTestGrid('gcode')">Download .gcode</button>
+      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('svg')">SVG</button>
+      <button type="button" class="btn-secondary" onclick="bwDownloadTestGrid('dxf')">DXF</button>
+    </div>
+  </div>
+  </details>
 </div>
 
 <div id="printSection" style="display:none;">
+  <div class="sec-head"><div class="kicker">3D Print</div><h2>Slice it. Print it.</h2><p>Pick your printer, open an STL or 3MF, or tap a ready model. G-code is made right here.</p></div>
   <div class="printer-tabs" id="printerTabs">
-    <button class="printer-tab active" id="printerEmber" onclick="setPrinter('ember')">Ember (resin)</button>
-    <button class="printer-tab" id="printerEnder" onclick="setPrinter('ender')">FDM printer</button>
+    <button class="printer-tab active" id="printerEnder" onclick="setPrinter('ender')">FDM printer</button>
+    <button class="printer-tab" id="printerEmber" onclick="setPrinter('ember')">Ember (resin)</button>
   </div>
 
-  <div id="emberMode">
+  <div id="emberMode" style="display:none;">
   <div class="card">
     <label>Pick a model to print</label>
     <div class="photo-grid" id="printPhotos"></div>
   </div>
   <div class="card" id="printDetails" style="display:none;">
-    <img id="printSelectedImg" style="width:100%; border-radius:12px; max-height:220px; object-fit:cover;">
+    <img id="printSelectedImg" alt="">
     <h3 id="printSelectedName" style="margin:10px 0 4px;"></h3>
     <p class="note" id="printSelectedDesc"></p>
     <div class="settings-bar" id="printSettings"></div>
@@ -461,7 +267,7 @@
   </div>
   </div>
 
-  <div id="enderMode" style="display:none;">
+  <div id="enderMode">
     <div class="card">
       <label for="printerProfileSelect">My 3D Printer</label>
       <select id="printerProfileSelect"></select>
@@ -515,7 +321,7 @@
     </div>
 
     <div class="card" id="enderDetails" style="display:none;">
-      <img id="enderSelectedImg" style="width:100%; border-radius:12px; max-height:220px; object-fit:cover;" alt="">
+      <img id="enderSelectedImg" alt="">
       <h3 id="enderSelectedName" style="margin:10px 0 4px;"></h3>
       <p class="note" id="enderSelectedDesc"></p>
       <ul class="spec-list" id="enderJobCard"></ul>
@@ -588,14 +394,6 @@
 
 
 <div id="designsSection" style="display:none;">
-  <div class="map-promo" aria-label="Premium map prints">
-    <div class="map-promo-k">New · Premium prints, free</div>
-    <div class="map-promo-row">
-      <a href="#make/terrain" class="map-promo-tile mp-terrain"><b>3D terrain map</b><span>Any mountain, lake or US state</span></a>
-      <a href="#make/city" class="map-promo-tile mp-city"><b>City street map</b><span>Every street, in colour</span></a>
-      <a href="#make/stars" class="map-promo-tile mp-stars"><b>Star map light</b><span>The sky on your date</span></a>
-    </div>
-  </div>
   <div class="dz-hero">
     <div class="dz-kicker">Free design library</div>
     <h2 class="dz-title"><span id="dzTotal">10,000+</span> designs to engrave and print</h2>
@@ -635,8 +433,9 @@
 </div>
 
 <div id="generatorsSection" style="display:none;">
+  <div class="sec-head"><div class="kicker">Makers</div><h2>Make something new</h2><p>Map prints, badges, keychains, QR plaques and more. Real 3D files built on your device.</p></div>
   <div class="card" id="genGallery">
-    <label>Generators</label>
+    <label>Pick a maker</label>
     <p class="note">Pick a builder. Each one makes real geometry on this device: a watertight STL for My 3D Printer, and SVG/DXF for My Laser when the design can be cut or engraved. Nothing is uploaded.</p>
     <div class="gen-grid photo-grid" id="genGrid"></div>
   </div>
@@ -869,6 +668,7 @@ Monitor</textarea>
 </div>
 
 <div id="filesSection" style="display:none;">
+  <div class="sec-head"><div class="kicker">My files</div><h2>Your files, on this device</h2><p>Import SVGs, photos, STL, 3MF or G-code. Nothing is uploaded.</p></div>
   <div class="card">
     <label>Add new files</label>
     <p class="note">Import your own files. They are saved on this phone in the browser (IndexedDB), so they stay after you close the page. Nothing is uploaded.</p>
@@ -880,39 +680,6 @@ Monitor</textarea>
     <input type="file" id="mfEnderInput" accept=".gcode,.gco,.g,.stl,.STL,.3mf,.3MF,model/stl,model/3mf,application/sla,application/vnd.ms-pki.stl,text/x-gcode,text/plain,application/octet-stream" style="display:none" onchange="mfPick(event,'ender')">
     <p class="note">Laser: SVG (vector lines or fill), PNG/JPG/WEBP (photo engrave), or .gcode/.nc. Printer: .gcode, .stl or .3mf (preview and slice here).</p>
     <div class="status-pill" id="mfStatus"></div>
-  </div>
-
-  <div class="card" id="traceCard">
-    <label>Auto-trace and background cleanup</label>
-    <p class="note">Turn a photo, logo or sketch into laser-ready vectors on this device. No account and no paid API. Clean the background first if the photo is busy, then trace.</p>
-    <input type="file" id="traceFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwLoadTraceFile(event)">
-    <div class="row">
-      <div><span class="small-label">Background tolerance</span><input type="range" id="bgTolerance" min="8" max="120" value="42"></div>
-      <div><span class="small-label">Contrast</span><input type="range" id="bgContrast" min="0.6" max="2.2" step="0.05" value="1"></div>
-    </div>
-    <div class="row">
-      <div><span class="small-label">Cleanup threshold (optional)</span><input type="number" id="bgThreshold" min="0" max="255" placeholder="off"></div>
-      <div><span class="small-label">Trace threshold</span><input type="range" id="traceThreshold" min="20" max="240" value="128"></div>
-    </div>
-    <div class="row">
-      <div><span class="small-label">Smoothing</span><input type="range" id="traceSmooth" min="0" max="3" step="1" value="1"></div>
-      <div><span class="small-label">Trace width (mm)</span><input type="number" id="traceWidth" min="10" max="400" value="60"></div>
-    </div>
-    <div class="row">
-      <div><span class="small-label">Trace mode</span><select id="traceOutline"><option value="outline">Cut outline</option><option value="engrave">Engrave outline</option></select></div>
-      <div><label style="display:flex; align-items:center; gap:8px; margin-top:22px;"><input type="checkbox" id="traceInvert" style="width:auto;"> Invert</label></div>
-    </div>
-    <div class="trace-preview">
-      <canvas id="traceSource" width="240" height="180"></canvas>
-      <canvas id="traceClean" width="240" height="180"></canvas>
-    </div>
-    <canvas class="preview" id="tracePreview" width="320" height="240"></canvas>
-    <p class="note" id="traceStatus">Load a PNG, JPG or WEBP to preview cleanup and tracing.</p>
-    <div class="btn-row">
-      <button type="button" class="btn-secondary" onclick="bwDownloadCleanPng()">Download cleaned PNG</button>
-      <button type="button" onclick="bwDownloadTrace('svg')">Download traced SVG</button>
-    </div>
-    <button type="button" class="btn-secondary" onclick="bwDownloadTrace('gcode')">Make laser G-code from trace</button>
   </div>
 
   <div class="card" id="mfEditor" style="display:none;">
@@ -1069,11 +836,11 @@ Monitor</textarea>
           <button type="button" onclick="stlStepLayer(1)" aria-label="Next layer">+</button>
         </div>
         <div class="stl-legend">
-          <span><i class="stl-dot" style="background:#b45309;"></i>Outer wall</span>
-          <span><i class="stl-dot" style="background:#2563eb;"></i>Inner wall</span>
-          <span><i class="stl-dot" style="background:#2e8b57;"></i>Infill / Skin</span>
-          <span><i class="stl-dot" style="background:#8b857c;"></i>Skirt / Brim</span>
-          <span><i class="stl-dot" style="background:#9333ea;"></i>Supports</span>
+          <span><i class="stl-dot" style="background:#ff8a3d; color:#ff8a3d;"></i>Outer wall</span>
+          <span><i class="stl-dot" style="background:#5b8cff; color:#5b8cff;"></i>Inner wall</span>
+          <span><i class="stl-dot" style="background:#3dffc2; color:#3dffc2;"></i>Infill / Skin</span>
+          <span><i class="stl-dot" style="background:#7d889c; color:#7d889c;"></i>Skirt / Brim</span>
+          <span><i class="stl-dot" style="background:#c26bff; color:#c26bff;"></i>Supports</span>
         </div>
         <div class="btn-row" style="margin-top:10px;">
           <button type="button" onclick="stlDownloadGcode()">Download .gcode</button>
@@ -1099,6 +866,39 @@ Monitor</textarea>
     <div id="mfList"></div>
   </div>
 
+  <div class="card" id="traceCard">
+    <label>Auto-trace and background cleanup</label>
+    <p class="note">Turn a photo, logo or sketch into laser-ready vectors on this device. No account and no paid API. Clean the background first if the photo is busy, then trace.</p>
+    <input type="file" id="traceFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" onchange="bwLoadTraceFile(event)">
+    <div class="row">
+      <div><span class="small-label">Background tolerance</span><input type="range" id="bgTolerance" min="8" max="120" value="42"></div>
+      <div><span class="small-label">Contrast</span><input type="range" id="bgContrast" min="0.6" max="2.2" step="0.05" value="1"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Cleanup threshold (optional)</span><input type="number" id="bgThreshold" min="0" max="255" placeholder="off"></div>
+      <div><span class="small-label">Trace threshold</span><input type="range" id="traceThreshold" min="20" max="240" value="128"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Smoothing</span><input type="range" id="traceSmooth" min="0" max="3" step="1" value="1"></div>
+      <div><span class="small-label">Trace width (mm)</span><input type="number" id="traceWidth" min="10" max="400" value="60"></div>
+    </div>
+    <div class="row">
+      <div><span class="small-label">Trace mode</span><select id="traceOutline"><option value="outline">Cut outline</option><option value="engrave">Engrave outline</option></select></div>
+      <div><label style="display:flex; align-items:center; gap:8px; margin-top:22px;"><input type="checkbox" id="traceInvert" style="width:auto;"> Invert</label></div>
+    </div>
+    <div class="trace-preview">
+      <canvas id="traceSource" width="240" height="180"></canvas>
+      <canvas id="traceClean" width="240" height="180"></canvas>
+    </div>
+    <canvas class="preview" id="tracePreview" width="320" height="240"></canvas>
+    <p class="note" id="traceStatus">Load a PNG, JPG or WEBP to preview cleanup and tracing.</p>
+    <div class="btn-row">
+      <button type="button" class="btn-secondary" onclick="bwDownloadCleanPng()">Download cleaned PNG</button>
+      <button type="button" onclick="bwDownloadTrace('svg')">Download traced SVG</button>
+    </div>
+    <button type="button" class="btn-secondary" onclick="bwDownloadTrace('gcode')">Make laser G-code from trace</button>
+  </div>
+
   <div class="card laser-send" id="mfLaserSend" style="border-top:none; padding-top:16px;">
     <h3>Send to laser (USB) <span class="exp-badge">EXPERIMENTAL</span></h3>
     <p class="note">Selected file: <strong id="mfSendName">none</strong>. Connect, frame, then start. Needs a USB OTG data cable and Chrome. Not tested on real hardware.</p>
@@ -1113,7 +913,7 @@ Monitor</textarea>
       <button class="btn-secondary" id="btnLaserResume2" onclick="laserResume()" disabled>Resume</button>
       <button class="btn-danger" id="btnLaserStop2" onclick="laserStop()" disabled>Stop</button>
     </div>
-    <div id="laserLog2" style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #1a1612; color: #e8e2d8; border-radius: 10px; padding: 8px; height: 110px; overflow: auto; white-space: pre-wrap; margin-top: 8px;"></div>
+    <div id="laserLog2" aria-live="polite"></div>
   </div>
 </div>
 
@@ -1121,7 +921,7 @@ Monitor</textarea>
 
 <div class="card help safety" id="laserSafety">
   <h3>Laser safety</h3>
-  <ul style="margin:4px 0 0 18px; padding:0; font-size:14px; line-height:1.5;">
+  <ul>
     <li>Wear laser safety goggles rated for your laser's wavelength, and keep others and pets away.</li>
     <li>Use ventilation or work outdoors. Engraving makes smoke and fumes.</li>
     <li>Stay with the laser while it is running. Never leave it unattended.</li>
@@ -1170,13 +970,14 @@ let selectedPrint = null;
 let currentLaserCat = "All";
 
 function bwSyncTabs(m) {
-  [['photo','photoMode'],['designs','designsMode'],['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
+  [['home','homeMode'],['photo','photoMode'],['designs','designsMode'],['laser','laserMode'],['print','printMode'],['generators','generatorsMode'],['files','filesMode']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (!el) return;
-    el.className = 'mode-tab' + (m === k ? ' active' : '');
+    el.classList.toggle('active', m === k);
     el.setAttribute('aria-pressed', m === k ? 'true' : 'false');
+    if (m === k) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   });
   const ls = document.getElementById('laserSafety');
-  if (ls) ls.style.display = (m === 'print' || m === 'designs' || m === 'photo') ? 'none' : 'block';
+  if (ls) ls.style.display = (m === 'print' || m === 'designs' || m === 'photo' || m === 'home') ? 'none' : 'block';
   try { localStorage.setItem('bw-mode', m); } catch (_) {}
   // In Print the link names the printer (#ember or #ender), so a copied or reloaded link keeps it.
   const h = '#' + (m === 'print' ? printerChoice : m);
@@ -1586,7 +1387,7 @@ function bwDownload(data, filename) {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000);
 }
 
-let printerChoice = 'ember';
+let printerChoice = 'ender';
 function setPrinter(p) {
   printerChoice = p;
   document.getElementById('printerEmber').className = 'printer-tab' + (p === 'ember' ? ' active' : '');
@@ -1904,14 +1705,14 @@ function drawNamePreview(res, text) {
   const L = nkLayout(res.text, res.len, res.wid);
   const sc = Math.min((cv.width - 20) / L.totalLen, (cv.height - 20) / res.wid);
   const ox = (cv.width - L.totalLen * sc) / 2, oy = (cv.height - res.wid * sc) / 2;
-  ctx.fillStyle = '#b08d57';
+  ctx.fillStyle = '#3dffc2';
   const ppm = 4;
   for (let y = 0; y < res.wid; y += 1 / ppm) {
     for (let x = 0; x < L.totalLen; x += 1 / ppm) {
       if (nkInsideBase(L, x + 0.5 / ppm, y + 0.5 / ppm)) ctx.fillRect(ox + x * sc, oy + y * sc, sc / ppm + 0.5, sc / ppm + 0.5);
     }
   }
-  ctx.fillStyle = '#1a1612';
+  ctx.fillStyle = '#04121a';
   ctx.font = nkFont(L.fontPx * sc / L.ppm);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
@@ -2796,7 +2597,7 @@ function inspectGcode(text) {
 function drawGcodePreview(text, canvas, kind) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
-  ctx.fillStyle = kind === 'ender' ? '#f3f6fb' : '#f1dcb8'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = kind === 'ender' ? '#070a12' : '#f1dcb8'; ctx.fillRect(0, 0, W, H);
   const segs = [];
   let x = 0, y = 0, abs = true, e = 0, absE = true, power = 0, on = false;
   for (const raw of text.split(/\r?\n/)) {
@@ -2819,7 +2620,7 @@ function drawGcodePreview(text, canvas, kind) {
       x = nx; y = ny;
     }
   }
-  if (!segs.length) { ctx.fillStyle = '#6b645c'; ctx.font = '14px sans-serif'; ctx.fillText('No toolpath to preview', 12, 24); return; }
+  if (!segs.length) { ctx.fillStyle = '#95a1b6'; ctx.font = '14px sans-serif'; ctx.fillText('No toolpath to preview', 12, 24); return; }
   let a = 1e9, b = 1e9, cc = -1e9, d = -1e9;
   segs.forEach(s => { a = Math.min(a, s[0], s[2]); cc = Math.max(cc, s[0], s[2]); b = Math.min(b, s[1], s[3]); d = Math.max(d, s[1], s[3]); });
   const sc = Math.min((W - 20) / Math.max(cc - a, 0.1), (H - 20) / Math.max(d - b, 0.1));
@@ -2828,7 +2629,7 @@ function drawGcodePreview(text, canvas, kind) {
   const step = Math.max(1, Math.floor(segs.length / 60000));
   for (let i = 0; i < segs.length; i += step) {
     const s = segs[i];
-    ctx.strokeStyle = kind === 'ender' ? '#1f4f9a' : 'rgba(60,30,10,' + s[4].toFixed(2) + ')';
+    ctx.strokeStyle = kind === 'ender' ? '#22e4ff' : 'rgba(60,30,10,' + s[4].toFixed(2) + ')';
     ctx.lineWidth = kind === 'ender' ? 1 : 1.2;
     ctx.beginPath(); ctx.moveTo(ox + s[0] * sc, oy - s[1] * sc); ctx.lineTo(ox + s[2] * sc, oy - s[3] * sc); ctx.stroke();
   }
@@ -3120,13 +2921,13 @@ renderLaserPhotos();
 renderPrintPhotos();
 </script>
 <section class="card help" id="faq" aria-labelledby="faqTitle">
-  <h2 id="faqTitle" style="font-size:17px; margin:0 0 6px;">Questions</h2>
+  <h2 id="faqTitle">Questions</h2>
   <details><summary><strong>Can I sell things I make from the library designs?</strong></summary>
     <p>Yes. Every design comes from an art set whose licence allows commercial use. Phosphor, Tabler and Fluent Emoji designs (MIT) need no credit on engraved or printed items. Game-icons.net designs (CC BY 3.0) need a short credit, such as "Design by Lorc, game-icons.net, CC BY 3.0", in your listing or on a card; each design shows its credit line with a copy button. See <a href="/designs/credits/">credits and licences</a>.</p></details>
   <details><summary><strong>Which machines does Bedwright work with?</strong></summary>
     <p>Pick My Laser and My 3D Printer. Laser files are GRBL G-code sized to the selected diode laser, plus SVG and DXF for LightBurn or RDWorks. CO2 / Ruida machines are export-only. 3D print G-code uses the selected printer bed, firmware start/end script and nozzle defaults. The Autodesk Ember gets a job card only; it still needs Print Studio to slice.</p></details>
   <details><summary><strong>Can I slice an STL or 3MF on my phone?</strong></summary>
-    <p>Yes. Open 3D Print, pick FDM printer, choose My 3D Printer, and tap Import &amp; Slice STL / 3MF. Bedwright previews the model on the bed, lets you rotate and scale it, slices it on the phone and gives you a .gcode file. It does not add supports, so pick models that print without them or lay them flat.</p></details>
+    <p>Yes. Open 3D Print, pick FDM printer, choose My 3D Printer, and tap Import &amp; Slice STL / 3MF. Bedwright previews the model on the bed, lets you rotate and scale it, slices it on the phone and gives you a .gcode file. It can add supports automatically where parts hang in the air, and it can arrange several models on the bed.</p></details>
   <details><summary><strong>Can I engrave my own logo or photo?</strong></summary>
     <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Auto-trace and background cleanup can turn a photo or logo into vectors first. Set the width, power and speed, then download the G-code, SVG or DXF.</p></details>
   <details><summary><strong>Is it free? Are my files uploaded?</strong></summary>
@@ -3151,6 +2952,7 @@ renderPrintPhotos();
 <script src="js/bw-helper.js"></script>
 <script src="js/bw-photo-print.js"></script>
 <script src="js/bw-easy.js"></script>
+<script src="js/bw-shell.js"></script>
 <script>
 // Open the tab named in the link (#make/terrain, #make/city, #make/stars, #designs, #designs/<category>, #design/<id>, #laser, #print, #ender, #ember, #files) or the last tab used.
 // Returns false when the hash names no tab, so other in-page links are left alone.
@@ -3162,11 +2964,12 @@ function bwApplyHash(useStored) {
   if (/^designs?(\/|$)/.test(h)) { if (typeof bwDzRoute === 'function') bwDzRoute(h); return true; }
   const mk = h.match(/^make\/([a-z]+)$/);
   if (mk && window.BWGenerators && BWGenerators.CATALOG.some(c => c.id === mk[1])) { setMode('generators'); bwGenOpen(mk[1]); return true; }
-  let m = ['laser', 'print', 'files', 'generators', 'designs', 'photo'].includes(h) ? h : null;
+  let m = ['home', 'laser', 'print', 'files', 'generators', 'designs', 'photo'].includes(h) ? h : null;
   if (!m && !useStored) return false;
-  if (!m) { try { m = localStorage.getItem('bw-mode'); } catch (_) {} }
-  if (!m) m = 'photo';
-  if (m === 'photo') setMode('photo');
+  // A bare link (or the home-screen icon) opens Home, the one screen that leads to every tool.
+  if (!m) m = 'home';
+  if (m === 'home') setMode('home');
+  else if (m === 'photo') setMode('photo');
   else if (m === 'files') setModeFiles();
   else if (m === 'designs') setMode('designs');
   else if (m === 'generators') setMode('generators');
