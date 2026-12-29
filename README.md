@@ -29,6 +29,8 @@ Phone-friendly workshop tool for common lasers and 3D printers. Free, no sign-up
 ## 3D Print
 - **My 3D Printer** picker: Ender 3 / 3 Pro / 3 V3 / K1, Prusa MK3S+ / MK4 / Mini, Bambu A1 / A1 Mini / P1S / X1C, Elegoo Neptune, Anycubic Kobra, Voron, Generic FDM.
 - In-browser slicer for **STL and 3MF**. Bed size, nozzle, temps, start/end G-code and firmware flavor come from the profile.
+- **Automatic supports** in the slicer: None, Touching build plate (picked automatically when overhangs are found) or Everywhere, with an overhang angle (default 50°). Supports are sparse lines (~15%) with a 0.7 mm XY gap and a one-layer Z gap, shown in purple in the layer preview, and their filament is included in the estimates.
+- **Multiple models on the bed**: add more STL/3MF files, duplicate the selected model a chosen number of times, remove a model, and tap **Auto-arrange** to pack them on the bed with a 5 mm gap. All models slice together into one G-code; if they do not fit, Bedwright says so.
 - Five original Ready to print models, name-keychain generator, Ember resin job cards.
 - **Generators** hub: keychain/nameplate, QR plaque, cable tags, organizer box, cookie cutter/stencil, and photo lithophane. Each builder is client-side and can download STL (plus SVG/DXF where it applies) or send the file straight into the slicer or laser workspace.
 

@@ -108,7 +108,7 @@ async function parseMeshBuffer(buf) {
 
 // ---------------- Transform, Auto-Center & Overhang Analysis ----------------
 
-function transformMesh(rawVerts, opt) {
+function transformMesh(rawVerts, opt, place) {
   const scale = Math.max(0.001, (opt.scalePct || 100) / 100);
   const rx = ((opt.rotX || 0) * Math.PI) / 180;
   const ry = ((opt.rotY || 0) * Math.PI) / 180;
@@ -141,8 +141,9 @@ function transformMesh(rawVerts, opt) {
   }
 
   // Center on 220x220 bed, drop lowest Z to 0.0
-  const dx = BED_X / 2 - (minX + maxX) / 2;
-  const dy = BED_Y / 2 - (minY + maxY) / 2;
+  // place (multi-model layout) gives the wanted bounding-box minimum; otherwise center on the bed
+  const dx = place ? place.minX - minX : BED_X / 2 - (minX + maxX) / 2;
+  const dy = place ? place.minY - minY : BED_Y / 2 - (minY + maxY) / 2;
   const dz = -minZ;
 
   for (let i = 0; i < n; i += 3) {
@@ -174,7 +175,7 @@ function transformMesh(rawVerts, opt) {
     const nzn = nz / mag;
     const triMinZ = Math.min(az, bz, cz2);
     // Downward-facing surface steeper than ~50 deg overhang and lifted off bed
-    if (nzn < -0.64 && triMinZ > 0.35) {
+    if (nzn < -Math.cos(overhangAngleRad(opt)) && triMinZ > 0.35) {
       overhangArea += area;
     }
   }
@@ -191,6 +192,43 @@ function transformMesh(rawVerts, opt) {
     overhangArea,
     overhangPct: totalArea > 0 ? (overhangArea / totalArea) * 100 : 0
   };
+}
+
+function measurePlacedMesh(verts, opt) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < verts.length; i += 3) {
+    const x = verts[i], y = verts[i + 1], z = verts[i + 2];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  let totalArea = 0, overhangArea = 0;
+  const cosA = Math.cos(overhangAngleRad(opt));
+  for (let i = 0; i < verts.length; i += 9) {
+    const ax = verts[i], ay = verts[i + 1], az = verts[i + 2];
+    const bx = verts[i + 3], by = verts[i + 4], bz = verts[i + 5];
+    const cx2 = verts[i + 6], cy2 = verts[i + 7], cz2 = verts[i + 8];
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx2 - ax, vy = cy2 - ay, vz = cz2 - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mag = Math.hypot(nx, ny, nz);
+    if (mag < 1e-9) continue;
+    totalArea += 0.5 * mag;
+    if (nz / mag < -cosA && Math.min(az, bz, cz2) > 0.35) overhangArea += 0.5 * mag;
+  }
+  const sizeX = maxX - minX, sizeY = maxY - minY, sizeZ = maxZ - minZ;
+  const outOfBounds = minX < -0.01 || minY < -0.01 || maxX > BED_X + 0.01 || maxY > BED_Y + 0.01 || sizeZ > BED_Z + 0.01;
+  return {
+    verts, triCount: verts.length / 9,
+    sizeX, sizeY, sizeZ, minX, maxX, minY, maxY, minZ, maxZ,
+    outOfBounds, overhangArea,
+    overhangPct: totalArea > 0 ? (overhangArea / totalArea) * 100 : 0
+  };
+}
+
+function overhangAngleRad(opt) {
+  const a = Math.max(10, Math.min(85, +(opt && opt.supportAngle) || 50));
+  return a * Math.PI / 180;
 }
 
 // ---------------- Clipper Geometry Helpers ----------------
@@ -474,6 +512,106 @@ function clampLoopToBed(loop) {
   return true;
 }
 
+
+// ---------------- Automatic Supports ----------------
+// Supports: 'none' | 'buildplate' (only columns that reach the build plate) | 'everywhere'.
+// Overhangs: layer region minus the layer below grown by the horizontal step a slope at the
+// overhang angle makes in one layer (layerH / tan(angle)), at least 0.2 mm.
+
+function polyAreaMm2(polys) {
+  let a = 0;
+  for (let i = 0; i < polys.length; i++) a += ClipperLib.Clipper.Area(polys[i]);
+  return Math.abs(a) / (SCALE * SCALE);
+}
+
+function dropTinyPolys(polys, minMm2) {
+  return (polys || []).filter(p => p.length >= 3 && Math.abs(ClipperLib.Clipper.Area(p)) / (SCALE * SCALE) >= minMm2);
+}
+
+function buildSupports(slicePolys, layers, preset, mode, angleDeg) {
+  const n = slicePolys.length;
+  const support = new Array(n).fill(null).map(() => []);
+  const overhangs = new Array(n).fill(null).map(() => []);
+  const ang = Math.max(10, Math.min(85, angleDeg || 50)) * Math.PI / 180;
+  const XY_GAP = 0.7;
+  let overhangArea = 0;
+  for (let l = 1; l < n; l++) {
+    const cur = slicePolys[l];
+    if (!cur || !cur.length) continue;
+    const below = slicePolys[l - 1] || [];
+    const step = Math.max(0.2, layers[l].h / Math.tan(ang));
+    const grown = below.length ? offsetPolys(below, step) : [];
+    const ov = dropTinyPolys(boolPolys(cur, grown, ClipperLib.ClipType.ctDifference), 0.3);
+    overhangs[l] = ov;
+    overhangArea += polyAreaMm2(ov);
+  }
+  if (mode === 'none') return { support, overhangArea, hasOverhang: overhangArea >= 4 };
+
+  // Keep supports away from the model sideways (XY gap) on every layer.
+  const keepOut = slicePolys.map(p => (p && p.length) ? offsetPolys(p, XY_GAP) : []);
+  // Z gap of one layer under the overhang: the layer directly below an overhang stays empty,
+  // support starts on the layer two below it and carries straight down.
+  let carry = [];
+  for (let l = n - 1; l >= 0; l--) {
+    const seedLayer = l + 2;
+    if (seedLayer < n && overhangs[seedLayer].length) carry = unionPolys(carry, overhangs[seedLayer]);
+    if (carry.length && keepOut[l].length) carry = boolPolys(carry, keepOut[l], ClipperLib.ClipType.ctDifference);
+    carry = dropTinyPolys(carry, 0.4);
+    support[l] = carry;
+  }
+  // Leave a one-layer gap above model surfaces that a support column lands on.
+  for (let l = 1; l < n; l++) {
+    if (support[l].length && keepOut[l - 1].length) {
+      support[l] = dropTinyPolys(boolPolys(support[l], keepOut[l - 1], ClipperLib.ClipType.ctDifference), 0.4);
+    }
+  }
+  if (mode === 'buildplate') {
+    // Keep only support that connects straight down to the build plate through support below.
+    let prev = support[0];
+    for (let l = 1; l < n; l++) {
+      if (!support[l].length) { prev = []; continue; }
+      const reach = prev.length ? offsetPolys(prev, 0.3) : [];
+      support[l] = reach.length ? dropTinyPolys(boolPolys(support[l], reach, ClipperLib.ClipType.ctIntersection), 0.4) : [];
+      prev = support[l];
+    }
+  }
+  return { support, overhangArea, hasOverhang: overhangArea >= 4 };
+}
+
+// ---------------- Bed Packing (auto-arrange) ----------------
+// Shelf packing of 2D bounding boxes with a gap, kept inside the bed with a margin for the skirt.
+
+function packBoxes(items, bedX, bedY, gap, margin) {
+  gap = gap == null ? 5 : gap;
+  margin = margin == null ? 6 : margin;
+  const usableW = bedX - 2 * margin, usableH = bedY - 2 * margin;
+  const order = items.map((it, i) => ({ i, w: it.w, h: it.h }))
+    .sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h));
+  const placed = new Array(items.length);
+  let x = 0, y = 0, rowH = 0, usedW = 0;
+  for (const it of order) {
+    if (it.w > usableW + 1e-6 || it.h > usableH + 1e-6) {
+      return { ok: false, placed: [], reason: 'A model is ' + it.w.toFixed(1) + ' × ' + it.h.toFixed(1) + ' mm, too big for the ' + bedX + ' × ' + bedY + ' mm bed.' };
+    }
+    if (x > 0 && x + it.w > usableW + 1e-6) {
+      x = 0;
+      y += rowH + gap;
+      rowH = 0;
+    }
+    if (y + it.h > usableH + 1e-6) {
+      return { ok: false, placed: [], reason: items.length + ' models do not fit on the ' + bedX + ' × ' + bedY + ' mm bed with a ' + gap + ' mm gap. Remove a model or scale them down.' };
+    }
+    placed[it.i] = { minX: x, minY: y, w: it.w, h: it.h };
+    x += it.w + gap;
+    usedW = Math.max(usedW, x - gap);
+    rowH = Math.max(rowH, it.h);
+  }
+  const usedH = y + rowH;
+  const offX = (bedX - usedW) / 2, offY = (bedY - usedH) / 2;
+  placed.forEach(p => { if (p) { p.minX += offX; p.minY += offY; } });
+  return { ok: true, placed, usedW, usedH };
+}
+
 // ---------------- Main Slicing Pipeline ----------------
 
 function sliceModel(rawVerts, opt) {
@@ -487,7 +625,8 @@ function sliceModel(rawVerts, opt) {
 
   applyPrinterOpt(opt);
   self.postMessage({ type: 'progress', pct: 3, stage: 'Positioning model on ' + BED_X + '×' + BED_Y + ' bed…' });
-  const mesh = transformMesh(rawVerts, opt);
+  // Multi-model jobs arrive already transformed and arranged on the bed.
+  const mesh = opt.preplaced ? measurePlacedMesh(rawVerts, opt) : transformMesh(rawVerts, opt);
   if (mesh.sizeZ < 0.05) throw new Error('Model height is less than 0.05 mm.');
   if (mesh.outOfBounds) {
     throw new Error(
@@ -544,6 +683,14 @@ function sliceModel(rawVerts, opt) {
     }
   }
 
+  // Supports
+  const supportMode = (opt.supports === 'buildplate' || opt.supports === 'everywhere') ? opt.supports : 'none';
+  const supportAngle = Math.max(10, Math.min(85, +opt.supportAngle || 50));
+  self.postMessage({ type: 'progress', pct: 44, stage: supportMode === 'none' ? 'Checking overhangs…' : 'Generating supports…' });
+  const sup = buildSupports(slicePolys, layers, preset, supportMode, supportAngle);
+  const supportPolys = sup.support;
+  const supportDensity = 0.15;
+
   // Pass 2: Generate walls, skins, infill, adhesion, and emit G-code
   const gcode = [
     '; Bedwright slicer — ' + PRINTER_NAME,
@@ -551,6 +698,7 @@ function sliceModel(rawVerts, opt) {
     '; Size: ' + mesh.sizeX.toFixed(1) + ' x ' + mesh.sizeY.toFixed(1) + ' x ' + mesh.sizeZ.toFixed(1) + ' mm | Layers: ' + totalLayers,
     '; Preset: ' + preset.label + ' (' + preset.layerH.toFixed(2) + ' mm, first layer ' + preset.firstH.toFixed(2) + ' mm)',
     '; Walls: ' + walls + ' | Infill: ' + infillPct + '% | Adhesion: ' + adhesion,
+    '; Supports: ' + (supportMode === 'none' ? 'none' : (supportMode === 'buildplate' ? 'touching build plate' : 'everywhere') + ', overhang angle ' + supportAngle + ' deg, 15% lines, XY gap 0.7 mm, Z gap 1 layer'),
     '; Nozzle: ' + nozzleTemp + ' C | Bed: ' + bedTemp + ' C | Filament: ' + FILAMENT_D + ' mm PLA | Retraction: ' + RETRACT_DIST + ' mm'
   ].concat(START_GCODE || [
     'G21 ; millimeters',
@@ -576,6 +724,8 @@ function sliceModel(rawVerts, opt) {
   let retracted = false;
   let totalTimeSec = 180; // ~3 min heat-up + homing estimate
   const previewLayers = new Array(totalLayers);
+  let supportExtruded = 0;
+  let countingSupport = false;
 
   const f3 = n => n.toFixed(3);
   const f5 = n => n.toFixed(5);
@@ -602,6 +752,7 @@ function sliceModel(rawVerts, opt) {
       totalTimeSec += RETRACT_DIST / (RETRACT_FEED / 60);
     }
     curE += dist * ePerMm;
+    if (countingSupport) supportExtruded += dist * ePerMm;
     gcode.push('G1 X' + f3(tx) + ' Y' + f3(ty) + ' E' + f5(curE) + ' F' + feed);
     totalTimeSec += dist / (feed / 60);
     curX = tx; curY = ty;
@@ -635,7 +786,8 @@ function sliceModel(rawVerts, opt) {
     const outerFeed = isFirst ? preset.firstFeed : preset.outerFeed;
     const innerFeed = isFirst ? preset.firstFeed : preset.printFeed;
 
-    const pOuter = [], pInner = [], pFill = [], pAdh = [];
+    const pOuter = [], pInner = [], pFill = [], pAdh = [], pSup = [];
+    const supHere = supportPolys[l] || [];
 
     gcode.push(';LAYER:' + l);
     if (l === 1) gcode.push('M106 S128 ; cooling fan 50%');
@@ -648,7 +800,7 @@ function sliceModel(rawVerts, opt) {
     if (polys && polys.length) {
       // Adhesion (Skirt or Brim) on Layer 0
       if (isFirst && adhesion !== 'none') {
-        const baseUnion = unionPolys(polys, []);
+        const baseUnion = unionPolys(polys, supHere);
         if (adhesion === 'skirt') {
           gcode.push(';TYPE:SKIRT');
           for (const d of [4.0, 4.45]) {
@@ -728,12 +880,27 @@ function sliceModel(rawVerts, opt) {
       }
     }
 
+    if (supHere.length) {
+      gcode.push(';TYPE:SUPPORT');
+      countingSupport = true;
+      const supFeed = isFirst ? preset.firstFeed : preset.printFeed;
+      // One outline keeps the sparse lines joined; lines at ~15% density, direction flips each layer.
+      const outline = orderLoops(offsetPolys(supHere, -LINE_W * 0.5), curX, curY);
+      for (const loop of outline) emitLoop(loop, supFeed, ePerMm, pSup);
+      const innerSup = offsetPolys(supHere, -LINE_W);
+      const spacing = LINE_W / supportDensity;
+      const supSegs = hatchPolys(innerSup.length ? innerSup : supHere, spacing, (l % 2 === 0) ? 0 : 90);
+      emitSegments(supSegs, supFeed, ePerMm, pSup);
+      countingSupport = false;
+    }
+
     previewLayers[l] = {
       z: L.zTop,
       outer: new Float32Array(pOuter),
       inner: new Float32Array(pInner),
       fill: new Float32Array(pFill),
-      adhesion: new Float32Array(pAdh)
+      adhesion: new Float32Array(pAdh),
+      support: new Float32Array(pSup)
     };
 
     if (l % Math.max(1, Math.floor(totalLayers / 40)) === 0) {
@@ -778,58 +945,234 @@ function sliceModel(rawVerts, opt) {
       sizeY: +mesh.sizeY.toFixed(1),
       sizeZ: +mesh.sizeZ.toFixed(1),
       overhangArea: +mesh.overhangArea.toFixed(1),
-      overhangPct: +mesh.overhangPct.toFixed(1)
+      overhangPct: +mesh.overhangPct.toFixed(1),
+      supports: supportMode,
+      supportAngle,
+      supportLayers: supportPolys.filter(p => p && p.length).length,
+      supportFilamentM: +(supportExtruded / 1000).toFixed(2),
+      supportFilamentG: +((supportExtruded * FILAMENT_AREA) / 1000 * PLA_DENSITY).toFixed(1),
+      layerOverhangArea: +sup.overhangArea.toFixed(1),
+      needsSupport: sup.hasOverhang
     },
     previewLayers
   };
 }
 
 // ---------------- Worker Message Router ----------------
+// models holds every model on the bed. One model keeps the original single-model behaviour
+// (auto-centered). Two or more are arranged with packBoxes.
 
-let cachedRawVerts = null;
-let cachedFormat = null;
+let models = [];
+let nextModelId = 1;
+let selectedId = null;
+let arrangeState = { ok: true, message: '' };
+
+function modelById(id) {
+  return models.find(m => m.id === id) || null;
+}
+
+function modelOpt(m, opt) {
+  return Object.assign({}, opt, { scalePct: m.scalePct, rotX: m.rotX, rotY: m.rotY, rotZ: m.rotZ });
+}
+
+function applyUiTransformToSelected(opt) {
+  const m = modelById(selectedId) || models[0];
+  if (!m) return;
+  if (opt.scalePct != null) m.scalePct = opt.scalePct;
+  if (opt.rotX != null) m.rotX = opt.rotX;
+  if (opt.rotY != null) m.rotY = opt.rotY;
+  if (opt.rotZ != null) m.rotZ = opt.rotZ;
+}
+
+function boxesOverlap(a, b, gap) {
+  return a.minX < b.maxX + gap && b.minX < a.maxX + gap && a.minY < b.maxY + gap && b.minY < a.maxY + gap;
+}
+
+// Lay out models. Returns combined vertices and per-model info.
+function layoutModels(opt, forceArrange) {
+  applyPrinterOpt(opt);
+  const infos = models.map(m => {
+    const mesh = transformMesh(m.rawVerts, modelOpt(m, opt));
+    return { m, mesh };
+  });
+  arrangeState = { ok: true, message: '' };
+  if (models.length > 1) {
+    const needArrange = forceArrange || models.some(m => !m.placed);
+    let overlap = false;
+    if (!needArrange) {
+      for (let i = 0; i < models.length && !overlap; i++) {
+        for (let j = i + 1; j < models.length; j++) {
+          const a = models[i], b = models[j];
+          if (boxesOverlap(
+            { minX: a.placeX, minY: a.placeY, maxX: a.placeX + infos[i].mesh.sizeX, maxY: a.placeY + infos[i].mesh.sizeY },
+            { minX: b.placeX, minY: b.placeY, maxX: b.placeX + infos[j].mesh.sizeX, maxY: b.placeY + infos[j].mesh.sizeY }, 0.5)) overlap = true;
+        }
+      }
+      const outside = models.some((m, i) => m.placeX < -0.01 || m.placeY < -0.01 || m.placeX + infos[i].mesh.sizeX > BED_X + 0.01 || m.placeY + infos[i].mesh.sizeY > BED_Y + 0.01);
+      if (overlap || outside) {
+        // Try to fix it automatically before complaining.
+        const packed = packBoxes(infos.map(x => ({ w: x.mesh.sizeX, h: x.mesh.sizeY })), BED_X, BED_Y, 5, 6);
+        if (packed.ok) {
+          packed.placed.forEach((p, i) => { models[i].placeX = p.minX; models[i].placeY = p.minY; models[i].placed = true; });
+        } else {
+          arrangeState = { ok: false, message: packed.reason };
+        }
+      }
+    } else {
+      const packed = packBoxes(infos.map(x => ({ w: x.mesh.sizeX, h: x.mesh.sizeY })), BED_X, BED_Y, 5, 6);
+      if (packed.ok) {
+        packed.placed.forEach((p, i) => { models[i].placeX = p.minX; models[i].placeY = p.minY; models[i].placed = true; });
+        arrangeState = { ok: true, message: 'Arranged ' + models.length + ' models on the ' + BED_X + ' × ' + BED_Y + ' mm bed with a 5 mm gap.' };
+      } else {
+        arrangeState = { ok: false, message: packed.reason };
+        // Show them centered so the user sees the problem.
+        models.forEach(m => { m.placed = false; });
+      }
+    }
+  }
+
+  const outInfos = [];
+  let total = 0;
+  const placedMeshes = infos.map((x, i) => {
+    const m = x.m;
+    let mesh = x.mesh;
+    if (models.length > 1 && m.placed) {
+      mesh = transformMesh(m.rawVerts, modelOpt(m, opt), { minX: m.placeX, minY: m.placeY });
+    }
+    total += mesh.verts.length;
+    outInfos.push({
+      id: m.id, name: m.name, format: m.format, triCount: mesh.triCount,
+      sizeX: mesh.sizeX, sizeY: mesh.sizeY, sizeZ: mesh.sizeZ,
+      minX: mesh.minX, maxX: mesh.maxX, minY: mesh.minY, maxY: mesh.maxY,
+      scalePct: m.scalePct, rotX: m.rotX, rotY: m.rotY, rotZ: m.rotZ
+    });
+    return mesh;
+  });
+  const combined = new Float32Array(total);
+  let o = 0;
+  placedMeshes.forEach(mesh => { combined.set(mesh.verts, o); o += mesh.verts.length; });
+  const measured = measurePlacedMesh(combined, opt);
+  if (models.length > 1 && arrangeState.ok) {
+    // Final check: arranged boxes must be inside the bed and not overlap.
+    for (let i = 0; i < outInfos.length && arrangeState.ok; i++) {
+      for (let j = i + 1; j < outInfos.length; j++) {
+        if (boxesOverlap(outInfos[i], outInfos[j], 0.01)) {
+          arrangeState = { ok: false, message: 'Models overlap on the bed. Tap Auto-arrange, or remove a model.' };
+          break;
+        }
+      }
+    }
+  }
+  return { combined, measured, infos: outInfos };
+}
+
+function layoutReply(type, opt, forceArrange) {
+  const lay = layoutModels(opt, forceArrange);
+  const mm = lay.measured;
+  const sel = modelById(selectedId) || models[0];
+  self.postMessage({
+    type,
+    format: sel ? sel.format : null,
+    triCount: mm.triCount,
+    sizeX: mm.sizeX, sizeY: mm.sizeY, sizeZ: mm.sizeZ,
+    minX: mm.minX, maxX: mm.maxX, minY: mm.minY, maxY: mm.maxY,
+    outOfBounds: mm.outOfBounds || !arrangeState.ok,
+    overhangArea: mm.overhangArea,
+    overhangPct: mm.overhangPct,
+    verts: lay.combined,
+    models: lay.infos,
+    selectedId: sel ? sel.id : null,
+    arrangeOk: arrangeState.ok,
+    arrangeMessage: arrangeState.message
+  });
+}
+
+function newModel(parsed, name, opt) {
+  return {
+    id: nextModelId++, name: name || 'model', rawVerts: parsed.verts, format: parsed.format,
+    scalePct: Math.max(1, +opt.scalePct || 100), rotX: +opt.rotX || 0, rotY: +opt.rotY || 0, rotZ: +opt.rotZ || 0,
+    placeX: 0, placeY: 0, placed: false
+  };
+}
 
 self.onmessage = async function(ev) {
   const msg = ev.data || {};
+  const opt = msg.opt || {};
   try {
     if (msg.cmd === 'parse') {
-      applyPrinterOpt(msg.opt || {});
+      applyPrinterOpt(opt);
       const parsed = await parseMeshBuffer(msg.buffer);
-      cachedRawVerts = parsed.verts;
-      cachedFormat = parsed.format;
-      const mesh = transformMesh(cachedRawVerts, msg.opt || {});
-      self.postMessage({
-        type: 'parsed',
-        format: cachedFormat,
-        triCount: mesh.triCount,
-        sizeX: mesh.sizeX, sizeY: mesh.sizeY, sizeZ: mesh.sizeZ,
-        minX: mesh.minX, maxX: mesh.maxX, minY: mesh.minY, maxY: mesh.maxY,
-        outOfBounds: mesh.outOfBounds,
-        overhangArea: mesh.overhangArea,
-        overhangPct: mesh.overhangPct,
-        verts: mesh.verts // cloned for 3D preview
-      });
+      const m = newModel(parsed, msg.name, { scalePct: 100 });
+      models = [m];
+      selectedId = m.id;
+      layoutReply('parsed', opt, false);
+    } else if (msg.cmd === 'add') {
+      if (!models.length) {
+        // Same as parse when nothing is loaded.
+      }
+      applyPrinterOpt(opt);
+      const parsed = await parseMeshBuffer(msg.buffer);
+      const m = newModel(parsed, msg.name, { scalePct: 100 });
+      models.push(m);
+      selectedId = m.id;
+      models.forEach(x => { x.placed = false; });
+      layoutReply(models.length === 1 ? 'parsed' : 'transformed', opt, true);
+    } else if (msg.cmd === 'duplicate') {
+      const src = modelById(msg.id) || modelById(selectedId) || models[0];
+      if (!src) throw new Error('No model loaded.');
+      const count = Math.max(1, Math.min(30, Math.round(msg.count || 1)));
+      for (let k = 0; k < count; k++) {
+        models.push(Object.assign({}, src, { id: nextModelId++, rawVerts: src.rawVerts, placed: false }));
+      }
+      models.forEach(x => { x.placed = false; });
+      layoutReply('transformed', opt, true);
+    } else if (msg.cmd === 'remove') {
+      const idx = models.findIndex(m => m.id === msg.id);
+      if (idx < 0) throw new Error('That model is not on the bed.');
+      models.splice(idx, 1);
+      if (!models.length) {
+        selectedId = null;
+        self.postMessage({ type: 'cleared' });
+        return;
+      }
+      if (!modelById(selectedId)) selectedId = models[Math.max(0, idx - 1)].id;
+      models.forEach(x => { x.placed = false; });
+      layoutReply('transformed', opt, models.length > 1);
+    } else if (msg.cmd === 'select') {
+      if (modelById(msg.id)) selectedId = msg.id;
+      layoutReply('transformed', opt, false);
+    } else if (msg.cmd === 'arrange') {
+      if (!models.length) throw new Error('No model loaded.');
+      models.forEach(x => { x.placed = false; });
+      layoutReply('transformed', opt, true);
     } else if (msg.cmd === 'transform') {
-      if (!cachedRawVerts) throw new Error('No model loaded.');
-      applyPrinterOpt(msg.opt || {});
-      const mesh = transformMesh(cachedRawVerts, msg.opt || {});
-      self.postMessage({
-        type: 'transformed',
-        triCount: mesh.triCount,
-        sizeX: mesh.sizeX, sizeY: mesh.sizeY, sizeZ: mesh.sizeZ,
-        minX: mesh.minX, maxX: mesh.maxX, minY: mesh.minY, maxY: mesh.maxY,
-        outOfBounds: mesh.outOfBounds,
-        overhangArea: mesh.overhangArea,
-        overhangPct: mesh.overhangPct,
-        verts: mesh.verts
-      });
+      if (!models.length) throw new Error('No model loaded.');
+      applyPrinterOpt(opt);
+      applyUiTransformToSelected(opt);
+      // A size change can make arranged models overlap, so re-pack when there are several.
+      layoutReply('transformed', opt, models.length > 1);
     } else if (msg.cmd === 'slice') {
-      if (!cachedRawVerts) throw new Error('No model loaded.');
-      applyPrinterOpt(msg.opt || {});
-      const res = sliceModel(cachedRawVerts, msg.opt || {});
+      if (!models.length) throw new Error('No model loaded.');
+      applyPrinterOpt(opt);
+      applyUiTransformToSelected(opt);
+      let raw = models[0].rawVerts;
+      let sliceOpt = modelOpt(models[0], opt);
+      if (models.length > 1) {
+        const lay = layoutModels(opt, false);
+        if (!arrangeState.ok) throw new Error(arrangeState.message || 'The models do not fit on the bed.');
+        if (lay.measured.outOfBounds) throw new Error('The models do not fit inside the ' + BED_X + ' × ' + BED_Y + ' × ' + BED_Z + ' mm build volume. Remove a model or scale them down.');
+        raw = lay.combined;
+        sliceOpt = Object.assign({}, opt, { preplaced: true, name: models.length + ' models' });
+      }
+      const res = sliceModel(raw, sliceOpt);
       self.postMessage({ type: 'sliced', gcode: res.gcode, stats: res.stats, previewLayers: res.previewLayers });
     }
   } catch (e) {
     self.postMessage({ type: 'error', message: e && e.message ? e.message : String(e) });
   }
 };
+
+// Exposed for unit tests in Node (no effect inside the browser worker).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { packBoxes, buildSupports };
+}

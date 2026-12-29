@@ -228,6 +228,21 @@
   .stl-stat { background: #faf9f7; border: 1px solid #e5e0d8; border-radius: 10px; padding: 8px 10px; text-align: center; }
   .stl-stat .v { font-size: 15px; font-weight: 600; }
   .stl-stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+  .stl-models { margin-top: 10px; padding: 10px; border: 1px solid #e5e0d8; border-radius: 10px; background: #faf9f7; }
+  .stl-model-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .stl-model-row { display: flex; gap: 6px; align-items: stretch; }
+  .stl-model-row button { margin-top: 0; border-radius: 10px; font-weight: 600; min-height: 44px; }
+  .stl-model-pick { flex: 1 1 auto; text-align: left; padding: 10px 12px; font-size: 14px; background: #f0ece6; color: var(--ink); }
+  .stl-model-pick.active { background: #e8dcc4; outline: 2px solid var(--brass); }
+  .stl-model-pick small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .stl-model-remove { flex: 0 0 84px; padding: 10px 6px; font-size: 14px; background: #fde8e8; color: #8c1d18; }
+  .stl-model-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .stl-model-actions button, .stl-copy-row button { width: 100%; margin-top: 0; min-height: 46px; padding: 10px 6px; font-size: 15px; font-weight: 600; border-radius: 10px; background: #f0ece6; color: var(--ink); }
+  .stl-copy-row { display: grid; grid-template-columns: auto 70px 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+  .stl-copy-row label { font-size: 13px; font-weight: 600; }
+  .stl-copy-row input { min-height: 44px; margin: 0; }
+  .stl-arrange-msg { font-size: 13px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #e6f4ea; color: #157347; line-height: 1.4; }
+  .stl-arrange-msg.err { background: #fde8e8; color: #8c1d18; }
   .stl-layer-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .stl-layer-ctrl button { width: 42px; flex: 0 0 42px; padding: 10px 0; margin-top: 0; font-size: 18px; background: #f0ece6; color: var(--ink); border-radius: 10px; }
   .stl-layer-ctrl input[type="range"] { flex: 1; padding: 0; border: none; background: transparent; accent-color: var(--brass); }
@@ -998,6 +1013,36 @@ Monitor</textarea>
 
       <div class="row">
         <div>
+          <span class="small-label">Supports</span>
+          <select id="stlSupports" onchange="stlSupportChanged()">
+            <option value="none" selected>None</option>
+            <option value="buildplate">Touching build plate</option>
+            <option value="everywhere">Everywhere</option>
+          </select>
+        </div>
+        <div>
+          <span class="small-label">Support overhang angle (°)</span>
+          <input type="number" id="stlSupportAngle" min="10" max="85" step="1" value="50" onchange="stlSupportChanged()">
+        </div>
+      </div>
+      <div class="stl-models" id="stlModelsBox">
+        <span class="small-label">Models on the bed</span>
+        <div id="stlModelList" class="stl-model-list"></div>
+        <input type="file" id="stlAddInput" multiple accept=".stl,.STL,.3mf,.3MF,model/stl,model/3mf,application/octet-stream" style="display:none" onchange="stlAddFiles(event)">
+        <div class="stl-model-actions">
+          <button type="button" id="btnStlAddModel" onclick="stlPickAddModel()">+ Add model</button>
+          <button type="button" id="btnStlArrange" onclick="stlArrangeModels()">Auto-arrange</button>
+        </div>
+        <div class="stl-copy-row">
+          <label for="stlCopyCount">Copies to add</label>
+          <input type="number" id="stlCopyCount" min="1" max="30" step="1" value="1" inputmode="numeric">
+          <button type="button" id="btnStlDuplicate" onclick="stlDuplicateModel()">Duplicate</button>
+        </div>
+        <div id="stlArrangeMsg" class="stl-arrange-msg" style="display:none;"></div>
+      </div>
+
+      <div class="row">
+        <div>
           <span class="small-label">Nozzle (°C)</span>
           <input type="number" id="stlNozzle" min="175" max="240" value="200" onchange="stlClearResult()">
         </div>
@@ -1028,6 +1073,7 @@ Monitor</textarea>
           <span><i class="stl-dot" style="background:#2563eb;"></i>Inner wall</span>
           <span><i class="stl-dot" style="background:#2e8b57;"></i>Infill / Skin</span>
           <span><i class="stl-dot" style="background:#8b857c;"></i>Skirt / Brim</span>
+          <span><i class="stl-dot" style="background:#9333ea;"></i>Supports</span>
         </div>
         <div class="btn-row" style="margin-top:10px;">
           <button type="button" onclick="stlDownloadGcode()">Download .gcode</button>

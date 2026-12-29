@@ -888,6 +888,154 @@ async function main() {
     assert.ok(sw.includes('/js/bw-easy.js'));
   });
 
+
+  // ---------------- Slicer: automatic supports + arranging multiple models ----------------
+  function loadSlicerWorker() {
+    const msgs = [];
+    const ctx = { console, Math, Float32Array, Uint8Array, DataView, ArrayBuffer, TextDecoder, Map, Promise, Error, setTimeout, navigator: { userAgent: 'node' } };
+    ctx.self = ctx;
+    ctx.postMessage = m => msgs.push(m);
+    ctx.importScripts = (...ps) => ps.forEach(p => vm.runInContext(fs.readFileSync(path.join(root, p), 'utf8'), ctx, { filename: p }));
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'stl-slicer-worker.js'), 'utf8'), ctx, { filename: 'stl-slicer-worker.js' });
+    return async msg => { msgs.length = 0; await ctx.self.onmessage({ data: msg }); return msgs.slice(); };
+  }
+  function boxTris(x, y, z, w, d, h) {
+    const x1 = x + w, y1 = y + d, z1 = z + h;
+    const q = (a, b, c, e) => [[a, b, c], [a, c, e]];
+    return [
+      ...q([x, y, z1], [x1, y, z1], [x1, y1, z1], [x, y1, z1]),
+      ...q([x, y, z], [x, y1, z], [x1, y1, z], [x1, y, z]),
+      ...q([x, y, z], [x1, y, z], [x1, y, z1], [x, y, z1]),
+      ...q([x1, y, z], [x1, y1, z], [x1, y1, z1], [x1, y, z1]),
+      ...q([x1, y1, z], [x, y1, z], [x, y1, z1], [x1, y1, z1]),
+      ...q([x, y1, z], [x, y, z], [x, y, z1], [x, y1, z1])
+    ];
+  }
+  function stlFromTris(tris) {
+    const buf = new ArrayBuffer(84 + tris.length * 50);
+    const dv = new DataView(buf);
+    dv.setUint32(80, tris.length, true);
+    tris.forEach((t, i) => {
+      let o = 84 + i * 50 + 12;
+      t.forEach(v => { dv.setFloat32(o, v[0], true); dv.setFloat32(o + 4, v[1], true); dv.setFloat32(o + 8, v[2], true); o += 12; });
+    });
+    return buf;
+  }
+  const tShapeStl = () => stlFromTris([...boxTris(15, 0, 0, 10, 20, 20), ...boxTris(0, 0, 20, 40, 20, 6)]);
+  const cubeStl = s => stlFromTris(boxTris(0, 0, 0, s, s, s));
+  // Wide base, center column, top bar above the base: the bar's overhangs sit over the base, not the plate.
+  const shelfStl = () => stlFromTris([...boxTris(0, 0, 0, 60, 20, 4), ...boxTris(25, 0, 4, 10, 20, 20), ...boxTris(5, 0, 24, 50, 20, 4)]);
+  const supportLayerCount = s => s.previewLayers.filter(l => l.support && l.support.length).length;
+  function checkGcode(g) {
+    assert.ok(!/NaN|Infinity|undefined/.test(g), 'G-code has NaN/Infinity');
+    const lines = g.split('\n');
+    assert.ok(!lines.some(l => /^\s*(G29|M420)(?!\d)/i.test(l.replace(/;.*$/, ''))), 'G-code has G29/M420');
+    lines.forEach(l => {
+      if (!/^G[01]\s/.test(l)) return;
+      const x = /X(-?[\d.]+)/.exec(l), y = /Y(-?[\d.]+)/.exec(l), z = /Z(-?[\d.]+)/.exec(l);
+      if (x) assert.ok(+x[1] >= -0.01 && +x[1] <= 220.01, 'X out of bed ' + l);
+      if (y) assert.ok(+y[1] >= -0.01 && +y[1] <= 220.01, 'Y out of bed ' + l);
+      if (z) assert.ok(+z[1] >= -0.01 && +z[1] <= 250.01, 'Z out of range ' + l);
+    });
+  }
+  async function sliceOne(buf, opt) {
+    const send = loadSlicerWorker();
+    await send({ cmd: 'parse', buffer: buf, opt: {} });
+    const r = await send({ cmd: 'slice', opt: opt || {} });
+    const err = r.find(m => m.type === 'error');
+    assert.ok(!err, err && err.message);
+    return r.find(m => m.type === 'sliced');
+  }
+
+  await test('slicer supports appear under a T-shape overhang and reach the build plate', async () => {
+    const s = await sliceOne(tShapeStl(), { supports: 'buildplate' });
+    assert.ok(supportLayerCount(s) > 50, 'expected support layers, got ' + supportLayerCount(s));
+    assert.ok(s.previewLayers[0].support.length > 0, 'supports should start on the build plate');
+    assert.ok(s.stats.supportFilamentM > 0 && s.stats.supportFilamentG > 0, 'support filament counted');
+    assert.ok(s.gcode.includes(';TYPE:SUPPORT'));
+    // Z gap: the layer directly under the bar (bar starts at z = 20) has no support.
+    const under = s.previewLayers.findIndex(l => l.z >= 19.99);
+    assert.strictEqual(s.previewLayers[under].support.length, 0, 'no support on the gap layer under the overhang');
+    assert.ok(s.previewLayers[under - 1].support.length > 0, 'support ends one layer below the overhang');
+    // XY gap: support stays ~0.7 mm away from the stem (stem spans x 105..115 when centered).
+    const L = s.previewLayers[40].support;
+    for (let k = 0; k < L.length; k += 2) {
+      const x = L[k];
+      assert.ok(x <= 105 - 0.6 || x >= 115 + 0.6, 'support too close to stem at x=' + x);
+    }
+    checkGcode(s.gcode);
+  });
+
+  await test('slicer makes no supports when supports are None', async () => {
+    const s = await sliceOne(tShapeStl(), { supports: 'none' });
+    assert.strictEqual(supportLayerCount(s), 0);
+    assert.strictEqual(s.stats.supportFilamentM, 0);
+    assert.ok(!s.gcode.includes(';TYPE:SUPPORT'));
+    assert.ok(s.stats.needsSupport, 'overhangs are still reported so the warning can show');
+    const d = await sliceOne(tShapeStl(), {});
+    assert.strictEqual(supportLayerCount(d), 0, 'default (no option) keeps old no-support behaviour');
+    checkGcode(s.gcode);
+  });
+
+  await test('slicer supports touching the build plate never sit on top of the model', async () => {
+    const plate = await sliceOne(shelfStl(), { supports: 'buildplate' });
+    assert.strictEqual(supportLayerCount(plate), 0, 'build-plate supports must not rest on the base');
+    const every = await sliceOne(shelfStl(), { supports: 'everywhere' });
+    assert.ok(supportLayerCount(every) > 20, 'everywhere supports rest on the base');
+    assert.strictEqual(every.previewLayers[0].support.length, 0);
+    // Gap above the base: base top is z = 4, so the layer ending at 4.2 has no support.
+    const aboveBase = every.previewLayers.findIndex(l => l.z >= 4.19);
+    assert.strictEqual(every.previewLayers[aboveBase].support.length, 0, 'one-layer gap above the model surface');
+    assert.ok(every.previewLayers[aboveBase + 1].support.length > 0);
+    checkGcode(plate.gcode);
+    checkGcode(every.gcode);
+  });
+
+  await test('slicer auto-arrange keeps models inside the bed with no overlap', async () => {
+    const send = loadSlicerWorker();
+    await send({ cmd: 'parse', buffer: cubeStl(40), opt: {}, name: 'cube' });
+    await send({ cmd: 'add', buffer: tShapeStl(), opt: {}, name: 'T' });
+    let r = await send({ cmd: 'duplicate', count: 3, opt: {} });
+    let m = r.find(x => x.models);
+    assert.strictEqual(m.models.length, 5);
+    assert.ok(m.arrangeOk, m.arrangeMessage);
+    const boxes = m.models;
+    boxes.forEach(b => {
+      assert.ok(b.minX >= 0 && b.maxX <= 220 && b.minY >= 0 && b.maxY <= 220, 'model outside bed');
+    });
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      const sep = a.maxX <= b.minX + 0.01 || b.maxX <= a.minX + 0.01 || a.maxY <= b.minY + 0.01 || b.maxY <= a.minY + 0.01;
+      assert.ok(sep, 'models overlap');
+    }
+    r = await send({ cmd: 'slice', opt: { supports: 'buildplate' } });
+    const s = r.find(x => x.type === 'sliced');
+    assert.ok(s, JSON.stringify(r.filter(x => x.type === 'error')));
+    assert.ok(s.gcode.includes('; Model: 5 models'));
+    assert.ok(supportLayerCount(s) > 0, 'supports on arranged T copies');
+    checkGcode(s.gcode);
+    r = await send({ cmd: 'remove', id: boxes[0].id, opt: {} });
+    assert.strictEqual(r.find(x => x.models).models.length, 4);
+
+    const send2 = loadSlicerWorker();
+    await send2({ cmd: 'parse', buffer: cubeStl(60), opt: {} });
+    r = await send2({ cmd: 'duplicate', count: 20, opt: {} });
+    m = r.find(x => x.models);
+    assert.ok(!m.arrangeOk && /do not fit/.test(m.arrangeMessage), 'should say the models do not fit');
+    r = await send2({ cmd: 'slice', opt: {} });
+    assert.ok(r.some(x => x.type === 'error' && /do not fit/.test(x.message)));
+    assert.ok(!r.some(x => x.type === 'sliced'));
+  });
+
+  await test('slicer UI offers supports and multi-model controls', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    ['id="stlSupports"', 'id="stlSupportAngle"', 'id="stlAddInput"', 'id="btnStlArrange"', 'id="btnStlDuplicate"', 'Supports</span>'].forEach(x => assert.ok(html.includes(x), 'missing ' + x));
+    const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    assert.ok(!sw.includes("bedwright-v10'"), 'cache version bumped');
+  });
+
+
   console.log('\n' + passed + ' checks passed');
 }
 

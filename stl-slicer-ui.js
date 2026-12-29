@@ -20,7 +20,12 @@ const STL_STATE = {
   slicedGcode: null,
   slicedStats: null,
   previewLayers: null,
-  curLayer: 0
+  curLayer: 0,
+  models: [],          // [{ id, name, sizeX, sizeY, sizeZ, ... }] on the bed
+  selectedId: null,
+  arrangeOk: true,
+  arrangeMessage: '',
+  supportsTouched: false
 };
 
 function getStlWorker() {
@@ -74,7 +79,9 @@ function stlCurrentOpt() {
     walls: num('stlWalls', 2),
     adhesion: val('stlAdhesion', 'skirt'),
     nozzleTemp: num('stlNozzle', 200),
-    bedTemp: num('stlBed', 60)
+    bedTemp: num('stlBed', 60),
+    supports: val('stlSupports', 'none'),
+    supportAngle: Math.max(10, Math.min(85, num('stlSupportAngle', 50)))
   };
   return (typeof bwSliceOpt === 'function') ? bwSliceOpt(base) : base;
 }
@@ -96,6 +103,8 @@ async function stlLoadItem(item) {
   if (scEl) scEl.value = '100';
   stlSetProgress(0, '', false);
   STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.loading = true; STL_STATE.pendingTransform = false;
+  STL_STATE.models = []; STL_STATE.selectedId = null; STL_STATE.supportsTouched = false; STL_STATE.arrangeOk = true;
+  stlRenderModelList();
   drawStl3dPreview();
   const dims = document.getElementById('stlDims');
   if (dims) dims.textContent = (item && item.kind === '3mf') ? 'Reading 3MF…' : 'Reading STL…';
@@ -109,7 +118,7 @@ async function stlLoadItem(item) {
     const buf = await item.blob.arrayBuffer();
     if (!buf.byteLength) throw new Error('the file is empty.');
     const w = getStlWorker();
-    w.postMessage({ cmd: 'parse', buffer: buf, opt: stlCurrentOpt() }, [buf]);
+    w.postMessage({ cmd: 'parse', buffer: buf, opt: stlCurrentOpt(), name: (item.name || item.fileName || 'model') }, [buf]);
   } catch (e) {
     STL_STATE.loading = false;
     if (btn) btn.textContent = 'Slice for printer';
@@ -188,8 +197,26 @@ function stlSetProgress(pct, stage, show) {
 
 function onStlWorkerMsg(ev) {
   const m = ev.data || {};
+  if (m.type === 'cleared') {
+    STL_STATE.meta = null; STL_STATE.verts = null; STL_STATE.models = [];
+    stlClearResult();
+    stlRenderModelList();
+    drawStl3dPreview();
+    const dims = document.getElementById('stlDims');
+    if (dims) dims.textContent = 'No model on the bed. Open an STL or 3MF from My files, or tap + Add model.';
+    const btn = document.getElementById('btnStlSlice');
+    if (btn) { btn.disabled = true; btn.textContent = 'Slice for printer'; }
+    return;
+  }
   if (m.type === 'parsed' || m.type === 'transformed') {
     STL_STATE.loading = false;
+    STL_STATE.models = m.models || [];
+    STL_STATE.selectedId = m.selectedId;
+    STL_STATE.arrangeOk = m.arrangeOk !== false;
+    STL_STATE.arrangeMessage = m.arrangeMessage || '';
+    stlSyncSelectedControls();
+    stlAutoSupports(m);
+    stlRenderModelList();
     const b = document.getElementById('btnStlSlice');
     if (b) b.textContent = 'Slice for printer';
     STL_STATE.verts = m.verts;
@@ -263,8 +290,17 @@ function stlRenderMeta() {
   if (m.triCount > 80000) {
     warns.push('Large mesh (' + m.triCount.toLocaleString() + ' triangles): slicing may take 15–45 seconds on a phone.');
   }
+  const supMode = (document.getElementById('stlSupports') || {}).value || 'none';
+  const supAngle = Math.round(parseFloat((document.getElementById('stlSupportAngle') || {}).value) || 50);
   if (m.overhangPct >= 3 && m.overhangArea >= 15) {
-    warns.push('Overhang notice: ~' + m.overhangPct.toFixed(0) + '% of surface (' + m.overhangArea.toFixed(0) + ' mm²) has steep overhangs (>50°). Bedwright does not generate support structures — try rotating the model flat on the bed if possible.');
+    if (supMode === 'none') {
+      warns.push('Overhang notice: ~' + m.overhangPct.toFixed(0) + '% of surface (' + m.overhangArea.toFixed(0) + ' mm²) has steep overhangs (>' + supAngle + '°). Supports are set to None — choose "Touching build plate" under Supports, or rotate the model flat on the bed if possible.');
+    } else {
+      warns.push('Overhangs found (>' + supAngle + '°): supports (' + (supMode === 'buildplate' ? 'touching build plate' : 'everywhere') + ') will be added when you slice.');
+    }
+  }
+  if (STL_STATE.models.length > 1 && !STL_STATE.arrangeOk) {
+    warns.push(STL_STATE.arrangeMessage || 'The models do not fit on the bed. Remove a model or scale them down.');
   }
 
   if (warn) {
@@ -277,6 +313,16 @@ function stlRenderMeta() {
     }
   }
   if (btn) btn.disabled = !!m.outOfBounds;
+  const am = document.getElementById('stlArrangeMsg');
+  if (am) {
+    if (STL_STATE.models.length > 1 && STL_STATE.arrangeMessage) {
+      am.style.display = 'block';
+      am.className = 'stl-arrange-msg' + (STL_STATE.arrangeOk ? '' : ' err');
+      am.textContent = STL_STATE.arrangeMessage;
+    } else {
+      am.style.display = 'none';
+    }
+  }
 }
 
 function formatDuration(sec) {
@@ -307,7 +353,7 @@ function stlRenderResults() {
   statsEl.innerHTML =
     '<div class="stl-stat"><div class="v">' + formatDuration(s.timeSec) + '</div><div class="k">Est. time</div></div>' +
     '<div class="stl-stat"><div class="v">' + s.layers + '</div><div class="k">Layers</div></div>' +
-    '<div class="stl-stat"><div class="v">' + s.filamentM + ' m · ' + s.filamentG + ' g</div><div class="k">PLA filament</div></div>' +
+    '<div class="stl-stat"><div class="v">' + s.filamentM + ' m · ' + s.filamentG + ' g</div><div class="k">PLA filament' + (s.supportFilamentM > 0 ? ' (supports ' + s.supportFilamentM + ' m · ' + s.supportFilamentG + ' g)' : '') + '</div></div>' +
     '<div class="stl-stat"><div class="v" style="color:' + (inBounds && !hasAbl ? '#157347' : '#b42318') + ';">' + checkText + '</div><div class="k">' + s.lines.toLocaleString() + ' lines</div></div>';
 
   slider.min = '0';
@@ -563,7 +609,143 @@ function drawStlLayerPreview(layerIdx) {
   };
 
   drawSegs(L.adhesion, '#8b857c', 1.4);
+  drawSegs(L.support, '#9333ea', 1.3);
   drawSegs(L.fill, '#2e8b57', 1.3);
   drawSegs(L.inner, '#2563eb', 1.6);
   drawSegs(L.outer, '#b45309', 2.0);
+}
+
+// ---------------- Supports + multiple models on the bed ----------------
+
+function stlHasOverhangs(m) {
+  return !!m && m.overhangPct >= 3 && m.overhangArea >= 15;
+}
+
+function stlAutoSupports(m) {
+  // Default: Touching build plate when overhangs are found, otherwise None, until the user picks.
+  if (STL_STATE.supportsTouched) return;
+  const sel = document.getElementById('stlSupports');
+  if (sel) sel.value = stlHasOverhangs(m) ? 'buildplate' : 'none';
+}
+
+function stlSupportChanged() {
+  STL_STATE.supportsTouched = true;
+  stlClearResult();
+  if (STL_STATE.meta) stlRenderMeta();
+}
+
+function stlSyncSelectedControls() {
+  const sel = (STL_STATE.models || []).find(x => x.id === STL_STATE.selectedId);
+  if (sel) {
+    STL_STATE.rotX = sel.rotX || 0;
+    STL_STATE.rotY = sel.rotY || 0;
+    STL_STATE.rotZ = sel.rotZ || 0;
+  }
+  const el = document.getElementById('stlScale');
+  if (sel && el && STL_STATE.models.length > 1) el.value = String(+(+sel.scalePct || 100).toFixed(2));
+}
+
+function stlRenderModelList() {
+  const list = document.getElementById('stlModelList');
+  if (!list) return;
+  const models = STL_STATE.models || [];
+  list.innerHTML = '';
+  models.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'stl-model-row';
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'stl-model-pick' + (m.id === STL_STATE.selectedId ? ' active' : '');
+    pick.setAttribute('aria-pressed', m.id === STL_STATE.selectedId ? 'true' : 'false');
+    const nm = String(m.name || 'model').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    pick.innerHTML = (i + 1) + '. ' + nm + '<small>' + m.sizeX.toFixed(1) + ' × ' + m.sizeY.toFixed(1) + ' × ' + m.sizeZ.toFixed(1) + ' mm' +
+      (models.length > 1 && m.id === STL_STATE.selectedId ? ' · selected (scale and rotate apply here)' : '') + '</small>';
+    pick.onclick = () => stlSelectModel(m.id);
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'stl-model-remove';
+    rm.textContent = 'Remove';
+    rm.setAttribute('aria-label', 'Remove ' + (m.name || 'model'));
+    rm.onclick = () => stlRemoveModel(m.id);
+    row.appendChild(pick);
+    row.appendChild(rm);
+    list.appendChild(row);
+  });
+  const multi = models.length > 1;
+  const arr = document.getElementById('btnStlArrange');
+  if (arr) arr.disabled = !multi;
+}
+
+function stlSelectModel(id) {
+  if (STL_STATE.busy || id === STL_STATE.selectedId) return;
+  STL_STATE.selectedId = id;
+  stlSyncSelectedControls();
+  stlRenderModelList();
+}
+
+function stlPickAddModel() {
+  const inp = document.getElementById('stlAddInput');
+  if (inp) inp.click();
+}
+
+async function stlAddFiles(ev) {
+  const files = Array.from((ev.target && ev.target.files) || []);
+  if (ev.target) ev.target.value = '';
+  if (!files.length) return;
+  if (STL_STATE.busy) { stlShowError('Wait for slicing to finish, then add the model.'); return; }
+  stlClearResult();
+  const w = getStlWorker();
+  for (const f of files) {
+    try {
+      const buf = await f.arrayBuffer();
+      if (!buf.byteLength) throw new Error(f.name + ' is empty.');
+      const is3mf = /\.3mf$/i.test(f.name);
+      STL_STATE.loading = true;
+      const dims = document.getElementById('stlDims');
+      if (dims && !STL_STATE.meta) dims.textContent = is3mf ? 'Reading 3MF…' : 'Reading STL…';
+      w.postMessage({ cmd: STL_STATE.meta || STL_STATE.models.length ? 'add' : 'parse', buffer: buf, opt: stlCurrentOpt(), name: f.name.replace(/\.(stl|3mf)$/i, '') }, [buf]);
+      // Wait for the worker to finish this file before sending the next one.
+      await stlWaitForWorker();
+    } catch (e) {
+      stlShowError('Could not add ' + f.name + ': ' + e.message);
+    }
+  }
+}
+
+function stlWaitForWorker() {
+  return new Promise(resolve => {
+    const w = getStlWorker();
+    const prev = w.onmessage;
+    const t = setTimeout(() => { w.onmessage = prev; resolve(); }, 60000);
+    w.onmessage = (ev) => {
+      prev(ev);
+      const ty = ev.data && ev.data.type;
+      if (ty === 'parsed' || ty === 'transformed' || ty === 'error' || ty === 'cleared') {
+        clearTimeout(t);
+        w.onmessage = prev;
+        resolve();
+      }
+    };
+  });
+}
+
+function stlSendModelCmd(msg) {
+  if (!STL_STATE.meta) { stlShowError('Open an STL or 3MF first.'); return; }
+  if (STL_STATE.busy || STL_STATE.loading) { stlShowError('Wait for the slicer to finish, then try again.'); return; }
+  stlClearResult();
+  getStlWorker().postMessage(Object.assign({ opt: stlCurrentOpt() }, msg));
+}
+
+function stlDuplicateModel() {
+  const el = document.getElementById('stlCopyCount');
+  const count = Math.max(1, Math.min(30, Math.round(parseFloat(el && el.value) || 1)));
+  stlSendModelCmd({ cmd: 'duplicate', id: STL_STATE.selectedId, count });
+}
+
+function stlArrangeModels() {
+  stlSendModelCmd({ cmd: 'arrange' });
+}
+
+function stlRemoveModel(id) {
+  stlSendModelCmd({ cmd: 'remove', id });
 }
