@@ -765,13 +765,16 @@ const BWPhotoUI = (function () {
 
   /* ----- preview ----- */
   let raf = 0, paintedFrame = null;
+  // The model is below the photo picker. A requestAnimationFrame still runs
+  // before the next paint, so drawing an off-screen mesh there delays tab UI.
+  let previewVisible = !('IntersectionObserver' in window);
   function draw() {
-    if (raf) return;
+    if (raf || !previewVisible) return;
     raf = requestAnimationFrame(() => { raf = 0; paint(); });
   }
   function paint() {
     const cv = $('p3Canvas'), pv = S.preview;
-    if (!cv || !pv || !cv.offsetWidth) return;
+    if (!previewVisible || !cv || !pv || !cv.offsetWidth) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(cv.offsetWidth * dpr), H = Math.round(cv.offsetHeight * dpr);
     // Hiding a canvas preserves its bitmap. Do not reproject, sort and paint
@@ -827,6 +830,13 @@ const BWPhotoUI = (function () {
   }
   function bindView() {
     const cv = $('p3Canvas');
+    if ('IntersectionObserver' in window) {
+      new window.IntersectionObserver(entries => {
+        previewVisible = entries.some(entry => entry.isIntersecting);
+        // Render the latest state, not the state at the time it was hidden.
+        if (previewVisible) draw();
+      }, { rootMargin: '100px' }).observe(cv);
+    }
     let drag = null;
     cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: S.view.yaw, pitch: S.view.pitch }; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', e => {

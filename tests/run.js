@@ -298,6 +298,43 @@ async function main() {
     vm.runInContext('BWPhotoUI._S.preview = { count: 0, pos: [], col: [] }; BWPhotoUI.show()', ctx);
     while (frames.length) frames.shift()();
     assert.strictEqual(paints, 4, 'new geometry must redraw');
+
+    // Exercise visibility with the actual scheduler/paint path in a fresh UI.
+    let visibility, observed;
+    canvas.addEventListener = () => {};
+    const visibleCtx = Object.assign({}, ctx, {
+      window: {
+        BWPhoto3D: ctx.window.BWPhoto3D,
+        addEventListener() {},
+        IntersectionObserver: class {
+          constructor(callback) { visibility = callback; }
+          observe(el) { observed = el; }
+        }
+      }
+    });
+    vm.createContext(visibleCtx);
+    const uiSource = src.slice(src.indexOf('const BWPhotoUI ='), src.indexOf('/* ---------------- Hook into'));
+    // Bind the private view lifecycle without bootstrapping unrelated account APIs.
+    vm.runInContext(uiSource.replace('return { init, show,', 'return { bindView, init, show,'), visibleCtx);
+    vm.runInContext(`BWPhotoUI.bindView(); Object.assign(BWPhotoUI._S, {
+      prep: { size: { x: 20, y: 20, z: 30 }, notes: [], count: 12 },
+      quant: { k: 1, palette: ['#fff'] }, preview: { count: 0, pos: [], col: [] }
+    }); BWPhotoUI.show();`, visibleCtx);
+    assert.strictEqual(observed, canvas);
+    assert.strictEqual(frames.length, 0, 'off-screen model must not queue pre-paint work');
+    visibility([{ isIntersecting: true }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 5, 'entering the viewport paints the model');
+    visibility([{ isIntersecting: false }]);
+    vm.runInContext('BWPhotoUI._S.view.yaw += 0.2; BWPhotoUI.show()', visibleCtx);
+    assert.strictEqual(frames.length, 0, 'hidden camera changes stay pending');
+    visibility([{ isIntersecting: true }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 6, 're-entry paints the latest camera state');
+    visibility([{ isIntersecting: true }]);
+    visibility([{ isIntersecting: false }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 6, 'queued frames must not paint after leaving the viewport');
   });
 
   await test('app shell: Home screen, tab bar and dark theme are wired up', () => {
