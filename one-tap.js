@@ -638,8 +638,10 @@ BW_READY_PRINTS.forEach(m => {
   if (m.id === 'name-plate') m.thumb = [bwPoly(tf(bwShapeRoundedRect(60, 24, 5, 6), 1.3, 10, 19), '#c9a15a'), bwPoly(tf(bwShapeCircle(6, 12, 2.6, 24), 1.3, 10, 19), '#f3efe8'), '<text x="52" y="40" font-size="11" font-weight="bold" text-anchor="middle" fill="#4a3510">MAKER</text>'];
 });
 
+if (typeof BWReadyLibrary !== 'undefined') BW_READY_PRINTS.push(...BWReadyLibrary.entries);
+
 // ---------- Ender one-tap slicing with its own worker (does not disturb My files) ----------
-const OT_PRINT = { worker: null, seq: 0, gcode: null, model: null, fileName: '', stats: null, stl: null, stlReady: false, stlModelId: null };
+const OT_PRINT = { worker: null, seq: 0, gcode: null, model: null, fileName: '', stats: null, stl: null, stlReady: false, stlModelId: null, cancelSlice: null, layers: null, previewBed: null };
 
 function bwSetPrintStlButton(ready) {
   const btn = document.getElementById('enderTapStl');
@@ -649,25 +651,31 @@ function bwSetPrintStlButton(ready) {
 }
 
 function bwSliceBuffer(buf, opt) {
+  if (OT_PRINT.cancelSlice) OT_PRINT.cancelSlice();
   return new Promise((resolve, reject) => {
-    if (OT_PRINT.worker) { try { OT_PRINT.worker.terminate(); } catch (_) {} }
     const w = new Worker('stl-slicer-worker.js');
     OT_PRINT.worker = w;
-    w.onerror = e => { reject(new Error((e && e.message) || 'the slicer stopped')); };
+    let done = false, timer;
+    function finish(error, value) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { w.terminate(); } catch (_) {}
+      if (OT_PRINT.worker === w) { OT_PRINT.worker = null; OT_PRINT.cancelSlice = null; }
+      if (error) reject(error); else resolve(value);
+    }
+    OT_PRINT.cancelSlice = () => finish(new Error('Replaced by a new selection'));
+    timer = setTimeout(() => finish(new Error('Slicing took too long; choose a smaller model or import the STL into your slicer')), 120000);
+    w.onerror = e => finish(new Error((e && e.message) || 'the slicer stopped'));
     w.onmessage = ev => {
       const m = ev.data || {};
       if (m.type === 'parsed') {
-        if (m.outOfBounds) { reject(new Error('the model does not fit the selected printer bed')); return; }
+        if (m.outOfBounds) { finish(new Error('the model does not fit the selected printer bed')); return; }
         w.postMessage({ cmd: 'slice', opt });
       } else if (m.type === 'sliced') {
-        try { w.terminate(); } catch (_) {}
-        if (OT_PRINT.worker === w) OT_PRINT.worker = null;
-        if (!m.gcode || !m.previewLayers || !m.previewLayers.length) { reject(new Error('slicing produced no layers')); return; }
-        resolve(m);
-      } else if (m.type === 'error') {
-        try { w.terminate(); } catch (_) {}
-        reject(new Error(m.message));
-      }
+        if (!m.gcode || !m.previewLayers || !m.previewLayers.length) { finish(new Error('slicing produced no layers')); return; }
+        finish(null, m);
+      } else if (m.type === 'error') finish(new Error(m.message));
     };
     const copy = buf.slice(0);
     w.postMessage({ cmd: 'parse', buffer: copy, opt }, [copy]);
@@ -678,7 +686,8 @@ function bwRenderReadyPrints() {
   const grid = document.getElementById('enderReadyGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  BW_READY_PRINTS.forEach(m => {
+  const query = (document.getElementById('enderReadySearch')?.value || '').trim().toLowerCase();
+  BW_READY_PRINTS.filter(m => query.split(/\s+/).every(term => (m.name+' '+(m.category||'')+' '+m.desc).toLowerCase().includes(term))).forEach(m => {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'photo-card' + (OT_PRINT.model === m ? ' active' : '');
@@ -690,9 +699,26 @@ function bwRenderReadyPrints() {
   });
 }
 
+function bwReadyDrawLayer(index) {
+  const L=OT_PRINT.layers?.[Number(index)], cv=document.getElementById('enderTapCanvas');
+  if (!L || !cv || !OT_PRINT.previewBed) return;
+  const ctx=cv.getContext('2d'), {x,y}=OT_PRINT.previewBed, w=cv.width,h=cv.height;
+  if (!ctx || !(x>0&&y>0)) return;
+  ctx.clearRect(0,0,w,h); ctx.fillStyle='#101722';ctx.fillRect(0,0,w,h);
+  const scale=Math.min((w-24)/x,(h-24)/y), left=(w-x*scale)/2, bottom=(h+y*scale)/2;
+  ctx.strokeStyle='#667788';ctx.strokeRect(left,bottom-y*scale,x*scale,y*scale);
+  for (const [key,color] of [['adhesion','#a9b0bb'],['support','#ad81ff'],['fill','#46d8b0'],['inner','#76a9ff'],['outer','#ffb05a']]) {
+    const a=L[key]||[];ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.beginPath();
+    for(let k=0;k+3<a.length;k+=4){ctx.moveTo(left+a[k]*scale,bottom-a[k+1]*scale);ctx.lineTo(left+a[k+2]*scale,bottom-a[k+3]*scale);}
+    ctx.stroke();
+  }
+  document.getElementById('enderTapLayerLabel').textContent='Layer '+(Number(index)+1)+' of '+OT_PRINT.layers.length+' · Z '+L.z.toFixed(2)+' mm · full bed preview';
+}
 async function bwOnReadyPrintTap(m) {
   const seq = ++OT_PRINT.seq;
-  OT_PRINT.model = m; OT_PRINT.gcode = null;
+  if (OT_PRINT.cancelSlice) OT_PRINT.cancelSlice();
+  OT_PRINT.model = m; OT_PRINT.gcode = null; OT_PRINT.layers=null; OT_PRINT.previewBed=null;
+  const preview=document.getElementById('enderTapPreview'); if(preview) preview.style.display='none';
   OT_PRINT.stl = null; OT_PRINT.stlReady = false; OT_PRINT.stlModelId = null;
   bwSetPrintStlButton(false);
   bwRenderReadyPrints();
@@ -707,6 +733,14 @@ async function bwOnReadyPrintTap(m) {
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   let stl;
   try { stl = m.build(); } catch (e) { bwSetStatus('enderTapStatus', 'Could not build this model: ' + e.message, 'err'); return; }
+  // Bambu printers use their own machine-aware workflow; never offer the generic
+  // one-tap G-code as a directly executable Bambu job.
+  if (printer.firmware === 'bambu') {
+    OT_PRINT.stl = stl; OT_PRINT.stlReady = true; OT_PRINT.stlModelId = m.id;
+    bwSetPrintStlButton(true);
+    bwSetStatus('enderTapStatus', 'Model ready. Download STL and open in Bambu Studio with your printer and material profile. Nothing was sent.', '');
+    return;
+  }
   const opt = (typeof bwSliceOpt === 'function')
     ? bwSliceOpt({ name: m.name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: 2, adhesion: 'skirt' })
     : { name: m.name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: 2, adhesion: 'skirt', nozzleTemp: 200, bedTemp: 60 };
@@ -715,6 +749,11 @@ async function bwOnReadyPrintTap(m) {
     if (seq !== OT_PRINT.seq) return;
     OT_PRINT.gcode = res.gcode;
     OT_PRINT.stats = res.stats;
+    OT_PRINT.layers=res.previewLayers;
+    OT_PRINT.previewBed={x:opt.bedX||220,y:opt.bedY||220};
+    const slider=document.getElementById('enderTapLayer');
+    if(preview&&slider){preview.style.display='block';slider.max=String(res.previewLayers.length-1);slider.value='0';bwReadyDrawLayer(0);}
+
     OT_PRINT.fileName = (printer.id || 'printer') + '-' + m.id + '-standard.gcode';
     const s = res.stats;
     document.getElementById('enderTapStats').innerHTML =
@@ -729,9 +768,9 @@ async function bwOnReadyPrintTap(m) {
     bwSetPrintStlButton(true);
   } catch (e) {
     if (seq !== OT_PRINT.seq) return;
-    OT_PRINT.stl = null; OT_PRINT.stlReady = false; OT_PRINT.stlModelId = null;
-    bwSetPrintStlButton(false);
-    bwSetStatus('enderTapStatus', 'Could not slice "' + m.name + '": ' + e.message + '. Nothing was prepared.', 'err');
+    OT_PRINT.stl = stl; OT_PRINT.stlReady = true; OT_PRINT.stlModelId = m.id;
+    bwSetPrintStlButton(true);
+    bwSetStatus('enderTapStatus', 'Could not slice "' + m.name + '": ' + e.message + '. No G-code was prepared. Download STL to use your slicer.', 'err');
   }
 }
 
@@ -739,6 +778,23 @@ function bwEnderStartNote() {
   return BW_IOS
     ? 'On iPhone, tap Download and choose "Save to Files". Copy it to the printer\'s memory card with a compatible card reader (Lightning or USB-C, depending on your iPhone), then start the print from the printer\'s screen.'
     : 'Copy the .gcode to the printer\'s memory card or send it with your usual host, then start the print on the printer. Bedwright cannot start the printer.';
+}
+
+let bwReadyUploading=false;
+async function bwReadyUploadToHost() {
+  if (bwReadyUploading || !OT_PRINT.gcode) return;
+  const link=typeof BWPrintLink!=='undefined' && BWPrintLink.get();
+  if (!link?.url) { bwToast('Set up the printer host in Photo to 3D → Print over Wi-Fi, or download the file.',true);return; }
+  if (BWPrintLink.blocked(link)) { bwToast('This browser blocks the local HTTP connection. Download G-code, then open your printer dashboard.',true);return; }
+  const printer=bwPrinterProfile();
+  if (printer.firmware==='bambu' || (link.type==='moonraker'&&printer.firmware!=='klipper')) {bwToast('The selected printer profile does not match this host. Select the correct printer first.',true);return;}
+  if(!confirm('Upload '+OT_PRINT.fileName+' to your configured '+link.type+' host for '+printer.name+'? Verify the profile and host first. This uploads only, without starting a print.')) return;
+  const button=document.getElementById('enderTapUpload'); bwReadyUploading=true;button.disabled=true;
+  try {
+    await BWReadyLibrary.uploadPrepared(link,OT_PRINT.gcode,OT_PRINT.fileName);
+    bwToast('Host accepted the file. Review it and start at the printer dashboard.');
+  } catch(e) {bwToast(e.message+' Use Download if needed.',true);}
+  finally {bwReadyUploading=false;button.disabled=false;}
 }
 
 async function bwEnderTapDownload() {
@@ -784,4 +840,6 @@ function bwOnEnderModelTap(m) {
 
 bwDeviceSetup();
 bwRenderReadyPrints();
+document.getElementById('enderTapLayer')?.addEventListener('input',e=>bwReadyDrawLayer(e.target.value));
+document.getElementById('enderReadySearch')?.addEventListener('input', bwRenderReadyPrints);
 bwSetPrintStlButton(false);

@@ -14,7 +14,8 @@ const BW_DZ = {
   perPage: 60,
   list: [],
   current: null,
-  featured: null
+  featured: null,
+  kind: 'art'
 };
 
 function bwDzFile(id) { return 'designs/' + id[0] + '/' + id.slice(2) + '.svg'; }
@@ -120,7 +121,11 @@ function bwDzRender() {
     b.className = 'dz-card' + (BW_DZ.current === it ? ' active' : '');
     b.title = it[1];
     b.innerHTML = '<img src="' + bwDzFile(it[0]) + '" alt="" loading="lazy" decoding="async" width="56" height="56"><span>' + bwDzEsc(it[1]) + '</span>';
-    b.onclick = () => bwDzOpen(it, true);
+    b.onclick = () => {
+      const quick = document.getElementById('dzQuickEngrave')?.checked && ix.cats[it[2]].slug !== 'weapons';
+      bwDzOpen(it, !quick);
+      if (quick) bwDzToLaser();
+    };
     frag.appendChild(b);
   });
   grid.appendChild(frag);
@@ -130,6 +135,38 @@ function bwDzRender() {
     ? n.toLocaleString('en-US') + ' design' + (n === 1 ? '' : 's') + catName + (BW_DZ.query ? ' matching "' + BW_DZ.query + '"' : '') + (show.length < n ? '. Showing ' + show.length + '.' : '.')
     : 'No designs match' + (BW_DZ.query ? ' "' + BW_DZ.query + '"' : '') + catName + '. Try a simpler word, or pick All.';
   document.getElementById('dzMore').style.display = show.length < n ? 'block' : 'none';
+}
+
+function bwDzReadyRender() {
+  const grid = document.getElementById('dzPrintGrid');
+  if (!grid || typeof BW_READY_PRINTS === 'undefined') return;
+  const query = BW_DZ.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const models = BW_READY_PRINTS.filter(m => query.every(w => (m.name+' '+(m.category||'')+' '+m.desc).toLowerCase().includes(w)));
+  const count = document.getElementById('dzReadyCount');
+  if (count) count.textContent = BW_READY_PRINTS.length + ' original 3D models';
+  const prof = typeof bwPrinterProfile === 'function' ? bwPrinterProfile() : null;
+  document.getElementById('dzPrintMachine').textContent = prof ? 'Selected filament printer: ' + prof.name : 'Select your filament printer on the Print tab.';
+  grid.replaceChildren();
+  for(const m of models) {
+    const card = document.createElement('button');
+    card.className='photo-card'; card.type='button'; card.dataset.readyDesign=m.id;
+    card.innerHTML=bwThumbSvg(m)+'<div class="label">'+bwDzEsc(m.name)+'</div><div class="tap-hint">Prepare print</div>';
+    card.addEventListener('click', () => { setPrinter('ender'); setMode('print'); bwOnReadyPrintTap(m); });
+    grid.appendChild(card);
+  }
+  document.getElementById('dzPrintEmpty').textContent=models.length?models.length+' original models': 'No matching original models. Browse more models or try another search.';
+}
+function bwDzSwitchKind(kind) {
+  BW_DZ.kind=kind;
+  document.querySelectorAll('.dz-kind').forEach(b=>{
+    const on=b.dataset.kind===kind; b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+  });
+  ['Art','Print','More'].forEach(k=>document.getElementById('dz'+k+'Pane').style.display=k.toLowerCase()===kind?'block':'none');
+  const search=document.getElementById('dzSearch');
+  search.disabled=kind==='more';
+  search.placeholder=kind==='print'?'Search model: tray, coaster, cup, tag…':'Search artwork: dog, deer, rose, tractor…';
+  document.querySelectorAll('.dz-style').forEach(el=>el.style.display=kind==='art'?'':'none');
+  if(kind==='print') bwDzReadyRender(); else if(kind==='art') bwDzRender();
 }
 
 function bwDzMore() { BW_DZ.page++; bwDzRender(); }
@@ -231,7 +268,8 @@ async function bwDzToLaser() {
   bwDzStatus('Opening in the laser workspace…');
   try {
     const text = await bwDzText(it);
-    const item = { id: typeof mfId === 'function' ? mfId() : null, name: it[1], fileName: bwDzSlug(it) + '.svg', kind: 'svg', machine: 'laser', created: Date.now(), text };
+    if (BW_DZ.current !== it || document.getElementById('designsSection').style.display === 'none') return;
+    const item = { id: typeof mfId === 'function' ? mfId() : null, name: it[1], fileName: bwDzSlug(it) + '.svg', kind: 'svg', machine: 'laser', created: Date.now(), text, designCredit: bwDzCredit(it).text };
     if (typeof setModeFiles === 'function') setModeFiles();
     MF.current = item;
     document.getElementById('mfEditor').style.display = 'block';
@@ -252,7 +290,9 @@ async function bwDzToLaser() {
     if (modeEl) modeEl.value = bwDzStyleOf(it) === 'line' ? 'line' : 'fill';
     if (typeof mfRebuild === 'function') mfRebuild();
     document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (typeof bwToast === 'function') bwToast('"' + it[1] + '" is ready as laser G-code. Check the size and power for your material, then save or download it.');
+    if (item.gcode) {
+      if (typeof bwToast === 'function') bwToast('Preview prepared. Check the material, placement and power. Nothing was sent.');
+    } else if (typeof bwToast === 'function') bwToast('Could not prepare this design. See the preview error.', true);
   } catch (e) { bwDzStatus(e.message || String(e), true); }
 }
 
@@ -292,7 +332,8 @@ function bwDzShow() {
   return bwDzLoad().then(ix => {
     const t = document.getElementById('dzTotal');
     if (t) t.textContent = ix.items.length.toLocaleString('en-US');
-    bwDzRender();
+    bwDzSwitchKind(BW_DZ.kind);
+    bwDzReadyRender();
     return ix;
   }).catch(() => {
     document.getElementById('dzCount').textContent = 'The design library could not load. Check your connection and open this tab again.';
@@ -304,6 +345,7 @@ function bwDzRoute(h) {
   return bwDzShow().then(ix => {
     if (!ix) return;
     if (h !== 'designs') {
+      bwDzSwitchKind('art');
       // A link to one category or design starts from a clean view, so the design is in the grid.
       BW_DZ.query = ''; BW_DZ.style = 'all';
       const box = document.getElementById('dzSearch');
@@ -339,7 +381,18 @@ function bwDzRoute(h) {
   const search = document.getElementById('dzSearch');
   if (search) search.addEventListener('input', () => {
     clearTimeout(t);
-    t = setTimeout(() => { BW_DZ.query = search.value.trim(); BW_DZ.page = 1; bwDzRender(); }, 150);
+    t = setTimeout(() => { BW_DZ.query = search.value.trim(); BW_DZ.page = 1; if(BW_DZ.kind==='print') bwDzReadyRender(); else if(BW_DZ.kind==='art') bwDzRender(); }, 150);
+  });
+  document.querySelectorAll('.dz-kind').forEach(b=> b.addEventListener('click',()=>bwDzSwitchKind(b.dataset.kind)));
+  document.getElementById('dzImportModel')?.addEventListener('click',()=>{setPrinter('ender');setMode('print');openEnderStlPicker();});
+  document.getElementById('dzImportArt')?.addEventListener('click',()=>document.getElementById('dzArtInput').click());
+  document.getElementById('dzArtInput')?.addEventListener('change',ev=>{
+    const file=ev.target.files?.[0];
+    if(!file) return;
+    if(!/\.(svg|png|jpe?g|webp)$/i.test(file.name)) {
+      ev.target.value=''; bwToast('Choose artwork, not machine instructions.',true); return;
+    }
+    setModeFiles(); mfPick(ev,'laser');
   });
   document.querySelectorAll('.dz-style').forEach(b => b.addEventListener('click', () => { BW_DZ.style = b.dataset.style; BW_DZ.page = 1; bwDzRender(); }));
 })();

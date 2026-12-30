@@ -16,6 +16,8 @@ Phone-friendly workshop tool for common lasers and 3D printers. Free, no sign-up
 - Sources, all from GitHub with licences that allow commercial use: game-icons/icons (CC BY 3.0, a few artists CC0; credit the artist when selling items), phosphor-icons/core, tabler/tabler-icons, microsoft/fluentui-emoji (High Contrast set) and coryetzkorn/state-svg-defs (all MIT). Brand logos and UI-only icons are left out.
 - Rebuild: clone those repos, then `node scripts/build-designs.js --game-icons DIR --phosphor DIR --tabler DIR --fluent DIR --states DIR`. It rewrites `designs/` and `sitemap.xml`.
 
+- Unified design tab: choose engraving/badges or ready 3D prints, search the original models, or visit external creator catalogs to download a licensed STL/3MF and import it. Quick engraving opt-in prepares the preview without starting hardware; art attribution follows the preview. Bambu printer selections provide an STL for Bambu Studio instead of generic G-code. External sources are [Printables](https://www.printables.com/search/models), [Thingiverse](https://www.thingiverse.com/search), [Thangs](https://thangs.com/explore), [Openclipart](https://openclipart.org/share) and [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia); no files are scraped or mirrored. The ready-print toolpath preview and optional host upload do not start hardware; [OctoPrint](https://docs.octoprint.org/en/main/api/files.html) and [Moonraker](https://moonraker.readthedocs.io/en/stable/external_api/file_manager/) use explicit upload-only flags. Physical-machine compatibility still needs on-device validation.
+
 ## Laser
 - **My Laser** picker with JSON profiles for Acmer S1 / P1 / P2, Ortur Laser Master, Atomstack, Sculpfun, Longer Ray5, xTool D1 / D1 Pro, Creality Falcon, Generic GRBL / grblHAL / FluidNC, and CO2 / Ruida export-only.
 - Custom work area, wattage, S-max and M3/M4, saved in localStorage.
@@ -31,7 +33,7 @@ Phone-friendly workshop tool for common lasers and 3D printers. Free, no sign-up
 - In-browser slicer for **STL and 3MF**. Bed size, nozzle, temps, start/end G-code and firmware flavor come from the profile.
 - **Automatic supports** in the slicer: None, Touching build plate (picked automatically when overhangs are found) or Everywhere, with an overhang angle (default 50°). Supports are sparse lines (~15%) with a 0.7 mm XY gap and a one-layer Z gap, shown in purple in the layer preview, and their filament is included in the estimates.
 - **Multiple models on the bed**: add more STL/3MF files, duplicate the selected model a chosen number of times, remove a model, and tap **Auto-arrange** to pack them on the bed with a 5 mm gap. All models slice together into one G-code; if they do not fit, Bedwright says so.
-- Five original Ready to print models, name-keychain generator, Ember resin job cards.
+- 35 original Ready to print models (30 added coasters, organizers, cups, dishes and label blanks; generated locally), name-keychain generator, Ember resin job cards.
 - **Generators** hub: keychain/nameplate, QR plaque, cable tags, organizer box, cookie cutter/stencil, and photo lithophane. Each builder is client-side and can download STL (plus SVG/DXF where it applies) or send the file straight into the slicer or laser workspace.
 
 ## Live app

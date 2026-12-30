@@ -298,16 +298,24 @@
 
     <div class="card" id="enderReadyCard">
       <label>Ready to print: tap a design to slice it</label>
-      <p class="note">Original Bedwright designs. One tap builds the model and slices it for My 3D Printer (Standard, 0.2 mm layers, 20% infill, PLA). They are flat and need no supports.</p>
+      <p class="note">Original Bedwright models. Tap to prepare for My 3D Printer. Review the selected printer, PLA profile temperatures and preview before starting a job. Bambu profiles get an STL to slice in Bambu Studio.</p>
+      <input type="search" id="enderReadySearch" aria-label="Search ready print models" placeholder="Search ready prints…" autocomplete="off">
       <div class="photo-grid" id="enderReadyGrid"></div>
       <div id="enderTapResult" style="display:none; margin-top:12px;">
         <h3 id="enderTapTitle" style="margin:6px 0 4px;"></h3>
         <p class="note" id="enderTapDesc"></p>
         <div class="onetap-status busy" id="enderTapStatus" role="status" aria-live="polite"></div>
         <div class="stl-stats" id="enderTapStats"></div>
+        <div id="enderTapPreview" style="display:none">
+          <label for="enderTapLayer">Review the sliced toolpaths</label>
+          <canvas id="enderTapCanvas" width="360" height="260" aria-label="Layer preview" style="display:block;width:100%;max-width:420px;height:auto;border-radius:10px"></canvas>
+          <input type="range" id="enderTapLayer" min="0" max="0" value="0" aria-label="Preview layer">
+          <p class="note" id="enderTapLayerLabel" aria-live="polite"></p>
+        </div>
         <div class="btn-row" id="enderTapActions" style="display:none;">
           <button type="button" id="enderTapDownload" onclick="bwEnderTapDownload()">Download .gcode</button>
           <button type="button" class="btn-secondary" id="enderTapSave" onclick="bwEnderTapSave()">Save to My files</button>
+          <button type="button" class="btn-secondary" id="enderTapUpload" onclick="bwReadyUploadToHost()">Upload to printer host</button>
         </div>
         <button type="button" class="btn-secondary" id="enderTapStl" onclick="bwEnderTapDownloadStl()" style="margin-top:8px;" disabled>STL available after slicing finishes</button>
         <p class="note">Need other settings (Fine/Draft, infill, scale)? Download the STL, then open it with Import &amp; Slice STL.</p>
@@ -396,8 +404,14 @@
 <div id="designsSection" style="display:none;">
   <div class="dz-hero">
     <div class="dz-kicker">Free design library</div>
-    <h2 class="dz-title"><span id="dzTotal">10,000+</span> designs to engrave and print</h2>
+    <h2 class="dz-title">Pick a design. Make it yours.</h2>
+    <p class="dz-sub"><strong><span id="dzTotal">10,000+</span> engraving artworks</strong> and <strong id="dzReadyCount">35 original 3D models</strong> built right into Bedwright.</p>
     <p class="dz-sub">Silhouettes and line art from open-licence art sets that allow commercial use. Tap one to engrave it, cut a stencil, or print a cookie cutter or 3D badge.</p>
+    <div class="dz-picker" role="group" aria-label="Design library type">
+      <button type="button" class="btn-secondary dz-kind active" data-kind="art" aria-pressed="true">Engrave / badge</button>
+      <button type="button" class="btn-secondary dz-kind" data-kind="print" aria-pressed="false">Ready 3D prints</button>
+      <button type="button" class="btn-secondary dz-kind" data-kind="more" aria-pressed="false">More models</button>
+    </div>
     <div class="dz-search">
       <input type="search" id="dzSearch" placeholder="Search: dog, deer, rose, skull, tractor…" autocomplete="off" enterkeyhint="search" aria-label="Search designs">
     </div>
@@ -407,6 +421,33 @@
       <button type="button" class="dz-style" data-style="line">Line art</button>
     </div>
   </div>
+  <div id="dzPrintPane" style="display:none">
+    <div class="card">
+      <h3>Original, buildable 3D models</h3>
+      <p class="note" id="dzPrintMachine"></p>
+      <p class="note">Tap a model to prepare it for your selected filament printer. No external download. Review settings before sending; never leave a printer unattended.</p>
+      <div class="photo-grid" id="dzPrintGrid"></div>
+      <p class="note" id="dzPrintEmpty" role="status"></p>
+    </div>
+  </div>
+  <div id="dzMorePane" style="display:none">
+    <div class="card">
+      <h3>Find more creator models and artworks</h3>
+      <p class="note">Browse the original model sites for more STL and 3MF files. These are external catalogs, not bundled files. Check the creator's licence and model instructions before downloading or selling prints.</p>
+      <a class="btn-link secondary" href="https://www.printables.com/search/models" target="_blank" rel="noopener noreferrer">Search Printables ↗</a>
+      <a class="btn-link secondary" href="https://www.thingiverse.com/search" target="_blank" rel="noopener noreferrer">Search Thingiverse ↗</a>
+      <a class="btn-link secondary" href="https://thangs.com/explore" target="_blank" rel="noopener noreferrer">Explore Thangs (free and paid) ↗</a>
+      <button type="button" class="btn-secondary" id="dzImportModel">Import an STL or 3MF</button>
+      <h3>More engraving artwork</h3>
+      <a class="btn-link secondary" href="https://openclipart.org/" target="_blank" rel="noopener noreferrer">Browse Openclipart (CC0 artwork) ↗</a>
+      <a class="btn-link secondary" href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Browse Wikimedia Commons (check each file licence) ↗</a>
+      <button type="button" class="btn-secondary" id="dzImportArt">Import an SVG or image</button>
+      <input type="file" id="dzArtInput" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp" hidden>
+      <p class="note">Use files you are allowed to print. Bedwright slices model geometry locally; it does not run downloaded G-code or activate your machine from this gallery.</p>
+    </div>
+  </div>
+  <div id="dzArtPane">
+  <label class="dz-quick-check"><input type="checkbox" id="dzQuickEngrave"> Quick engraving: tapping artwork prepares a laser preview</label>
   <div class="cat-tabs dz-cats" id="dzCats" role="group" aria-label="Design categories"></div>
   <div class="card dz-detail" id="dzDetail" style="display:none;">
     <button type="button" class="dz-close" onclick="bwDzCloseDetail()" aria-label="Close">×</button>
@@ -430,6 +471,7 @@
   <div class="dz-grid" id="dzGrid"></div>
   <button type="button" class="btn-secondary" id="dzMore" style="display:none;" onclick="bwDzMore()">Show more designs</button>
   <p class="note">Designs come from Game-icons.net (CC BY 3.0, credit the artist when you sell items), Phosphor Icons, Tabler Icons and Microsoft Fluent Emoji (MIT). <a href="/designs/credits/">Credits and licences</a> · <a href="/designs/">Browse by category</a></p>
+  </div>
 </div>
 
 <div id="generatorsSection" style="display:none;">
@@ -2722,7 +2764,7 @@ function mfRebuild() {
       it.settings = { width, mode, spacing };
       document.getElementById('mfSvgNote').textContent = (parsed.skippedText ? 'Note: this SVG contains text elements, which are skipped. Convert text to paths before exporting. ' : '') + (parsed.skippedImage ? 'Note: embedded images are skipped. ' : '') + 'Fill uses shapes that have a fill colour. Uses the ' + laserQuality + ' preset.';
       drawGcodePreview(it.gcode, cv, 'laser');
-      info.textContent = mfDescribe(it.gcode, 'laser') + '\nSize: ' + width.toFixed(1) + ' x ' + fit.height.toFixed(1) + ' mm';
+      info.textContent = mfDescribe(it.gcode, 'laser') + '\nSize: ' + width.toFixed(1) + ' x ' + fit.height.toFixed(1) + ' mm' + (it.designCredit ? '\n' + it.designCredit : '');
     } else if (it.kind === 'raster') {
       const areaR = (typeof bwLaserArea === 'function') ? bwLaserArea() : { x: LASER_S1_AREA, y: LASER_S1_AREA };
       const opt = { widthMm: Math.min(areaR.x, Math.max(5, mfNum('mfRasWidth', 60))), dpi: parseInt(document.getElementById('mfRasDpi').value, 10), mode: document.getElementById('mfRasMode').value, invert: document.getElementById('mfRasInvert').value === '1', power: mfNum('mfRasPower', 60), speed: mfNum('mfRasSpeed', 3000), name: it.name };
@@ -2944,6 +2986,7 @@ renderPrintPhotos();
   Not affiliated with laser or printer makers. Always test on scrap and follow your machine's safety rules.
 </footer>
 <script src="stl-slicer-ui.js"></script>
+<script src="js/bw-ready-library.js"></script>
 <script src="one-tap.js"></script>
 <script src="js/bw-maps-ui.js"></script>
 <script src="js/bw-generators-ui.js"></script>
