@@ -190,7 +190,7 @@ const BWHelper = (function () {
     else if (/star|sky|night light/.test(s)) { runTool('open_maker', { maker: 'stars' }); say('Opened the star map night light maker.'); }
     else if (/keychain|name tag/.test(s)) { runTool('open_maker', { maker: 'keychain' }); say('Opened the keychain maker.'); }
     else if (/wifi|wi-fi|octoprint|klipper|send/.test(s)) {
-      say('In step 3 on the Photo to 3D screen, open "Print over Wi-Fi", choose OctoPrint or Klipper, type the printer address and save. Then "Send to my printer" starts the print.');
+      say('In step 3 on the Photo to 3D screen, open "Print over Wi-Fi", choose OctoPrint or Klipper, type the printer address and save. Then "Upload to my printer" uploads the file for review only; start it yourself at the printer dashboard.');
       addAction('printer_wifi_setup', 'Set up Wi-Fi printing');
     } else if (/print/.test(s) && state.model) {
       say('Your model is ready. Tap below and I will get the right file for your ' + state.printer.name + '.');

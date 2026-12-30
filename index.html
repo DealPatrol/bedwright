@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Bedwright — Photo to 3D Print, Map Prints &amp; 10,000 Free Designs</title>
-<meta name="description" content="Turn a photo into a 3D print: Bedwright makes the 3D model, sizes it for your printer, adds a flat base and splits up to 4 colours, then slices it or sends it to Bambu Studio. A helper answers print questions. Also make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. No sign-up, nothing uploaded.">
+<meta name="description" content="Turn a photo into a 3D print: Bedwright makes the 3D model, sizes it for your printer, adds a flat base and splits up to 4 colours, then slices it or sends it to Bambu Studio. A helper answers print questions. Also make 3D-printable terrain maps of any place or US state, city street maps and star map night lights, free. Plus 10,000+ free designs to engrave or print. Make GRBL G-code, SVG and DXF for diode and CO2 lasers, slice STL and 3MF files for common 3D printers in the browser, and keep Autodesk Ember job cards. Free local tools need no sign-up. Optional cloud AI generation sends the chosen photo.">
 <link rel="canonical" href="https://bedwright.vercel.app/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#05070c">
@@ -98,22 +98,22 @@
 
 <main id="homeSection" style="display:none">
   <section class="home-hero">
-    <div class="kicker"><span class="live" aria-hidden="true"></span>Free · No sign-up · Runs on your phone</div>
+    <div class="kicker"><span class="live" aria-hidden="true"></span>Free local tools · No sign-up · Runs on your phone</div>
     <h1 class="home-title">Make it <span class="grad-text">real.</span></h1>
     <p class="home-lead">Turn a photo, a design or a map into a file your 3D printer or laser can run. Pick what you want to make and Bedwright sets up the rest.</p>
     <ul class="home-stats" aria-label="What is inside">
       <li><b id="homeDesignCount">10,000+</b> free designs</li>
       <li><b>25+</b> lasers &amp; printers</li>
-      <li><b>0</b> uploads</li>
+      <li><b>Local</b> free tools</li>
     </ul>
   </section>
 
   <div class="home-split">
     <a class="launch-main" href="#photo">
       <span class="go" aria-hidden="true">→</span>
-      <span class="tag">Photo to 3D print</span>
+      <span class="tag">Photo to 3D · cloud AI</span>
       <span class="t">Snap a photo.<br><span class="grad-text">Print the real thing.</span></span>
-      <span class="d">Bedwright builds the 3D model, sizes it for your printer, flattens the base and splits up to 4 filament colours.</span>
+      <span class="d">When cloud AI is connected, Bedwright builds a model, sizes it for your printer and splits up to 4 filament colours.</span>
       <span class="launch-flow" aria-hidden="true"><span>Photo</span><span>Model</span><span>Machine</span><span>Print</span></span>
       <svg class="launch-cube" viewBox="0 0 240 240" aria-hidden="true"><defs><linearGradient id="bwv" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8b6cff"/><stop offset=".55" stop-color="#22e4ff"/><stop offset="1" stop-color="#3dffc2"/></linearGradient></defs><g fill="none" stroke="url(#bwv)" stroke-width="2"><ellipse cx="120" cy="188.0" rx="49.8" ry="11.0" opacity="0.35"/><ellipse cx="120" cy="177.5" rx="52.6" ry="11.6" opacity="0.39"/><ellipse cx="120" cy="167.0" rx="55.1" ry="12.1" opacity="0.44"/><ellipse cx="120" cy="156.5" rx="57.0" ry="12.5" opacity="0.48"/><ellipse cx="120" cy="146.0" rx="58.5" ry="12.9" opacity="0.52"/><ellipse cx="120" cy="135.5" rx="59.4" ry="13.1" opacity="0.57"/><ellipse cx="120" cy="125.0" rx="59.7" ry="13.1" opacity="0.61"/><ellipse cx="120" cy="114.5" rx="59.3" ry="13.1" opacity="0.65"/><ellipse cx="120" cy="104.0" rx="58.3" ry="12.8" opacity="0.70"/><ellipse cx="120" cy="93.5" rx="56.7" ry="12.5" opacity="0.74"/><ellipse cx="120" cy="83.0" rx="54.5" ry="12.0" opacity="0.78"/><ellipse cx="120" cy="72.5" rx="51.7" ry="11.4" opacity="0.83"/><ellipse cx="120" cy="62.0" rx="48.4" ry="10.6" opacity="0.87"/><ellipse cx="120" cy="51.5" rx="44.6" ry="9.8" opacity="0.91"/><ellipse cx="120" cy="41.0" rx="40.5" ry="8.9" opacity="0.96"/><ellipse cx="120" cy="30.5" rx="36.0" ry="7.9" opacity="1.00"/></g><path d="M104 8h32l-6 14h-20z" fill="url(#bwv)"/><path d="M120 22v4" stroke="#3dffc2" stroke-width="2" stroke-dasharray="3 4"/></svg>
     </a>
@@ -127,6 +127,7 @@
     </div>
   </div>
 
+  <p class="note"><a href="#photo-print"><strong>Make a relief or lithophane from your own photo (free, on this device)</strong></a> — no tokens or upload needed.</p>
   <h2 class="home-h2">Premium map prints <small>Free</small></h2>
   <div class="map-promo" aria-label="Premium map prints">
     <div class="map-promo-row">
@@ -2982,7 +2983,7 @@ renderPrintPhotos();
   <details><summary><strong>Can I engrave my own logo or photo?</strong></summary>
     <p>Yes. In My files, import an SVG for line or fill engraving, or a PNG/JPG photo for grayscale or dithered engraving. Auto-trace and background cleanup can turn a photo or logo into vectors first. Set the width, power and speed, then download the G-code, SVG or DXF.</p></details>
   <details><summary><strong>Is it free? Are my files uploaded?</strong></summary>
-    <p>It is free and needs no account. Everything runs in your browser and files are saved only on your device. After your first visit it also opens without a signal.</p></details>
+    <p>Free local tools need no account and keep your files on your device. The optional cloud photo model service sends your chosen photo when you request generation, and the cloud helper sends your messages and a short app-state summary. Wi-Fi printer uploads send the prepared file to your selected host. See <a href="/privacy/">Privacy</a>. Local tools can open offline after your first visit.</p></details>
   <details><summary><strong>Does it work on iPhone?</strong></summary>
     <p>Yes, for making files: browse designs, preview, make laser G-code with one tap, slice STL or 3MF, and save files to the Files app. An iPhone cannot send jobs to a USB laser, because iPhone browsers cannot use USB devices. Many printers still print from a memory card, so copy the .gcode with a card reader and start the print on the printer.</p></details>
   <details><summary><strong>How do I add it to my home screen?</strong></summary>
@@ -2990,7 +2991,7 @@ renderPrintPhotos();
 </section>
 
 <footer class="site-footer">
-  Bedwright is free and runs in your browser. Your files stay on this device.<br>
+  Free local tools run in your browser and keep files on this device. Optional cloud AI and printer uploads send data only when requested. <a href="/privacy/">Privacy</a>.<br>
   <a href="/designs/">Free design library by category</a> · <a href="/designs/credits/">Design credits and licences</a><br>
   Not affiliated with laser or printer makers. Always test on scrap and follow your machine's safety rules.
 </footer>
