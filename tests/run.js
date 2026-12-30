@@ -962,6 +962,54 @@ async function main() {
     return r.find(m => m.type === 'sliced');
   }
 
+  await test('30 original print models have finite closed meshes and exact, bounded STL files', () => {
+    const M=require('../js/bw-mesh.js'), lib=require('../js/bw-ready-library.js');
+    assert.strictEqual(lib.entries.length,30);
+    assert.strictEqual(new Set(lib.entries.map(x=>x.id)).size,30);
+    for(const model of lib.entries){
+      const m=model.mesh(), b=M.meshBounds(m), r=M.manifoldReport(m);
+      assert.ok(b.finite && b.minZ===0 && b.w>0 && b.d>0 && b.h>0,model.id);
+      assert.ok(r.watertight,model.id);
+      assert.ok(b.w<=model.dims[0]+1e-5 && b.d<=model.dims[1]+1e-5 && b.h===model.dims[2],model.id);
+      const stl=model.build(), decoded=M.parseStl(stl);
+      assert.strictEqual(decoded.tris.length,b.triCount,model.id);
+      assert.ok(M.manifoldReport(decoded).watertight,model.id);
+    }
+  });
+  await test('every new original model generates bounded slicer layers', async () => {
+    const lib=require('../js/bw-ready-library.js');
+    for(const model of lib.entries){
+      const id=model.id;
+      const result=await sliceOne(model.build(), {quality:'standard', infill:20, walls:2, supports:'none'});
+      assert.ok(result && result.previewLayers.length>0 && result.stats.filamentG>0,id);
+      checkGcode(result.gcode);
+    }
+  });
+  await test('ready print uploads are explicitly upload-only for both supported hosts', async () => {
+    const lib=require('../js/bw-ready-library.js');
+    for(const type of ['octoprint','moonraker']){
+      const name='test-preview.gcode';
+      const fetcher=async(url,req)=>{
+        assert.ok(url.endsWith(type==='moonraker'?'/server/files/upload':'/api/files/local'));
+        assert.strictEqual(req.body.get('print'),'false');
+        assert.strictEqual(req.body.get('select'),type==='moonraker'?null:'false');
+        assert.strictEqual(req.redirect,'error');
+        assert.strictEqual(req.body.get('file').name,name);
+        return {ok:true,json:async()=>type==='moonraker'?{result:{item:{path:name},print_started:false,print_queued:false}}:{files:{local:{name}}}};
+      };
+      assert.ok(await lib.uploadPrepared({type,url:'https://printer.example'},'; synthetic fixture',name,fetcher));
+    }
+    await assert.rejects(lib.uploadPrepared({type:'moonraker',url:'https://printer.example'},'; fixture','test-preview.gcode',async()=>({ok:true,json:async()=>({item:{path:'test-preview.gcode'},print_started:true})})),/upload-only/);
+  });
+
+  await test('design hub has explicit original-print, engraving and source navigation', () => {
+    const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+    const dz=fs.readFileSync(path.join(root,'js/bw-designs.js'),'utf8');
+    assert.ok(html.includes('dzPrintPane')&&html.includes('dzMorePane')&&html.includes('dzQuickEngrave'));
+    assert.ok(html.indexOf('js/bw-ready-library.js')<html.indexOf('one-tap.js'));
+    assert.ok(dz.includes('bwOnReadyPrintTap(m)')&&dz.includes('Nothing was sent.'));
+  });
+
   await test('slicer supports appear under a T-shape overhang and reach the build plate', async () => {
     const s = await sliceOne(tShapeStl(), { supports: 'buildplate' });
     assert.ok(supportLayerCount(s) > 50, 'expected support layers, got ' + supportLayerCount(s));

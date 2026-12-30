@@ -559,3 +559,12 @@ canvas.preview { width: 100%; max-width: 360px; display: block; margin: 10px aut
 .sec-head p { margin: 0; color: var(--muted); font-size: 14.5px; max-width: 40em; }
 @media (min-width: 700px) { .sec-head h2 { font-size: 40px; } .sec-head { padding-top: 14px; } }
 #genWorkspace h3 { font-size: 22px; letter-spacing: -.02em; }
+
+/* Unified design library */
+.dz-picker{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}
+.dz-picker button{flex:1 1 120px;min-height:44px}
+.dz-picker button.active{border:2px solid currentColor;box-shadow:inset 0 0 0 1px currentColor}
+.dz-quick-check{display:flex;gap:.55rem;align-items:center;margin:.65rem 0;font-size:.9rem}
+.dz-quick-check input{width:auto;flex:0 0 auto;min-width:20px;min-height:20px}
+#dzMorePane .btn-link{display:block;margin:.65rem 0}
+#enderReadySearch{margin-bottom:.75rem}
