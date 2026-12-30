@@ -269,7 +269,7 @@ async function bwDzToLaser() {
   try {
     const text = await bwDzText(it);
     if (BW_DZ.current !== it || document.getElementById('designsSection').style.display === 'none') return;
-    const item = { id: typeof mfId === 'function' ? mfId() : null, name: it[1], fileName: bwDzSlug(it) + '.svg', kind: 'svg', machine: 'laser', created: Date.now(), text, designCredit: bwDzCredit(it).text };
+    const item = { id: typeof mfId === 'function' ? mfId() : null, name: it[1], fileName: bwDzSlug(it) + '.svg', kind: 'svg', machine: 'laser', created: Date.now(), text, designCredit: bwDzCredit(it).text, designAttribution: { title: it[1], source: BW_DZ.index.sources[it[3]].name, sourceUrl: BW_DZ.index.sources[it[3]].repo, author: it[4]>=0 ? BW_DZ.index.authors[it[4]].name : null, license: it[4]>=0 ? BW_DZ.index.authors[it[4]].license : BW_DZ.index.sources[it[3]].license, licenseUrl: it[4]>=0 && BW_DZ.index.authors[it[4]].license==='CC0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : BW_DZ.index.sources[it[3]].licenseUrl } };
     if (typeof setModeFiles === 'function') setModeFiles();
     MF.current = item;
     document.getElementById('mfEditor').style.display = 'block';

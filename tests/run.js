@@ -1090,6 +1090,56 @@ async function main() {
     assert.ok(!r.some(x => x.type === 'sliced'));
   });
 
+  await test('reselecting earlier model applies transform and slice only to that model', async () => {
+    const send=loadSlicerWorker();
+    let r=await send({cmd:'parse',buffer:stlFromTris(boxTris(0,0,0,12,20,4)),name:'First rectangle'});
+    const a=r.find(x=>x.models).selectedId;
+    r=await send({cmd:'add',buffer:cubeStl(10),name:'Second cube'});
+    const b=r.find(x=>x.models).selectedId;
+    assert.notStrictEqual(a,b);
+    // Intentionally leave worker selection on B; an explicit UI target must win.
+    r=await send({cmd:'transform',opt:{selectedModelId:a,selectionEpoch:1,scalePct:150,rotZ:90}});
+    const m=r.find(x=>x.models), first=m.models.find(x=>x.id===a), second=m.models.find(x=>x.id===b);
+    assert.strictEqual(m.selectedId,a); assert.strictEqual(m.selectionEpoch,1);
+    assert.strictEqual(first.scalePct,150); assert.strictEqual(first.rotZ,90);
+    assert.ok(Math.abs(first.sizeX-30)<0.01 && Math.abs(first.sizeY-18)<0.01);
+    assert.strictEqual(second.scalePct,100); assert.strictEqual(second.rotZ,0);
+    assert.ok(Math.abs(second.sizeX-10)<0.01);
+    // Simulate a stale worker selection at slice time, with current UI selecting A.
+    await send({cmd:'select',id:b,silent:true});
+    r=await send({cmd:'slice',opt:{selectedModelId:a,scalePct:150,rotZ:90}});
+    const sliced=r.find(x=>x.type==='sliced');
+    assert.ok(sliced && sliced.previewLayers.length); checkGcode(sliced.gcode);
+    r=await send({cmd:'select',id:a});
+    const after=r.find(x=>x.models);
+    assert.strictEqual(after.models.find(x=>x.id===b).scalePct,100);
+    assert.strictEqual(after.models.find(x=>x.id===a).rotZ,90);
+    r=await send({cmd:'transform',opt:{selectedModelId:999999,scalePct:400}});
+    assert.ok(r.some(x=>x.type==='error' && /no longer/.test(x.message)));
+  });
+  await test('hex model dimensions match encoded STL', () => {
+    const lib=require('../js/bw-ready-library.js');
+    const model=lib.entries.find(x=>x.id==='bw-hex-coaster-60');
+    const b=meshLib.meshBounds(meshLib.parseStl(model.build()));
+    assert.ok(Math.abs(b.w-51.9615)<0.001 && Math.abs(b.d-60)<0.001);
+    assert.ok(Math.abs(model.dims[0]-b.w)<0.001);
+    assert.ok(model.desc.includes('51.96 × 60 × 3 mm'));
+  });
+  await test('save and reopen library SVG preserve attribution and companion credit', async () => {
+    const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+    const credit='Design by Fixture Artist, game-icons.net, CC BY 3.0';
+    const attribution={title:'Paw',source:'Game-icons.net',author:'Fixture Artist',sourceUrl:'https://github.com/game-icons/icons',license:'CC BY 3.0',licenseUrl:'https://creativecommons.org/licenses/by/3.0/'};
+    let saved,download;
+    const ctx={MF:{current:{id:'fixture',name:'Paw',kind:'svg',machine:'laser',gcode:'G0',text:'<svg/>',designCredit:credit,designAttribution:attribution},items:[]},
+      document:{getElementById:()=>({value:'Paw'})},mfPut:async it=>{saved=JSON.parse(JSON.stringify(it));},mfMsg:()=>{},renderMyFiles:()=>{},bwSaveFile:async text=>{download=text;}};
+    vm.createContext(ctx);
+    vm.runInContext(html.slice(html.indexOf('async function mfDownloadCredit()'),html.indexOf('async function mfOpenItem(id)')),ctx);
+    await ctx.mfSaveCurrent(); assert.deepStrictEqual(saved.designAttribution,attribution);
+    ctx.MF.items=[saved]; ctx.MF.current=await ctx.mfLoadItem('fixture');
+    assert.strictEqual(ctx.MF.current.designCredit,credit);
+    await ctx.mfDownloadCredit(); assert.ok(download.includes('Fixture Artist')&&download.includes(attribution.licenseUrl));
+  });
+
   await test('slicer UI offers supports and multi-model controls', () => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ['id="stlSupports"', 'id="stlSupportAngle"', 'id="stlAddInput"', 'id="btnStlArrange"', 'id="btnStlDuplicate"', 'Supports</span>'].forEach(x => assert.ok(html.includes(x), 'missing ' + x));

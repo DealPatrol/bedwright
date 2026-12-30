@@ -23,6 +23,7 @@ const STL_STATE = {
   curLayer: 0,
   models: [],          // [{ id, name, sizeX, sizeY, sizeZ, ... }] on the bed
   selectedId: null,
+  selectionEpoch: 0,
   arrangeOk: true,
   arrangeMessage: '',
   supportsTouched: false
@@ -69,6 +70,8 @@ function stlCurrentOpt() {
   const num = (id, def) => { const el = document.getElementById(id); const v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : def; };
   const val = (id, def) => { const el = document.getElementById(id); return el ? el.value : def; };
   const base = {
+    selectedModelId: STL_STATE.selectedId,
+    selectionEpoch: STL_STATE.selectionEpoch,
     name: (document.getElementById('mfName')?.value || (it && it.name) || 'model').trim(),
     scalePct: Math.max(1, num('stlScale', 100)),
     rotX: STL_STATE.rotX,
@@ -174,7 +177,7 @@ function stlScaleFactor(mult) {
 }
 
 function stlRunSlice() {
-  if (STL_STATE.busy) return;
+  if (STL_STATE.busy || STL_STATE.loading) return;
   if (!STL_STATE.meta) { stlShowError('Import an STL or 3MF file first, then wait for the preview to load.'); return; }
   const opt = stlCurrentOpt();
   STL_STATE.busy = true;
@@ -211,7 +214,10 @@ function onStlWorkerMsg(ev) {
   if (m.type === 'parsed' || m.type === 'transformed') {
     STL_STATE.loading = false;
     STL_STATE.models = m.models || [];
-    STL_STATE.selectedId = m.selectedId;
+    // An earlier queued layout must not steal a selection made since it was sent.
+    const keepSelection = m.selectionEpoch != null && m.selectionEpoch < STL_STATE.selectionEpoch
+      && STL_STATE.models.some(x => x.id === STL_STATE.selectedId);
+    if (!keepSelection) STL_STATE.selectedId = m.selectedId;
     STL_STATE.arrangeOk = m.arrangeOk !== false;
     STL_STATE.arrangeMessage = m.arrangeMessage || '';
     stlSyncSelectedControls();
@@ -677,8 +683,11 @@ function stlRenderModelList() {
 }
 
 function stlSelectModel(id) {
-  if (STL_STATE.busy || id === STL_STATE.selectedId) return;
+  if (STL_STATE.busy || STL_STATE.loading || id === STL_STATE.selectedId || !STL_STATE.models.some(m=>m.id===id)) return;
   STL_STATE.selectedId = id;
+  STL_STATE.selectionEpoch++;
+  // Selection is immediate in the UI; synchronize the worker without a stale layout response.
+  getStlWorker().postMessage({cmd:'select',id,silent:true});
   stlSyncSelectedControls();
   stlRenderModelList();
 }

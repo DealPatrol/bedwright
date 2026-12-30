@@ -40,8 +40,11 @@
   }
   function add(id,name,category,shape,w,d,h,hollow,holes,desc) {
     const mesh=()=>hollow?vessel(w,d,h,shape):flatModel(shape,w,d,h,holes);
-    entries.push({id,name,category,desc:desc+' · '+w+' × '+d+' × '+h+' mm envelope. Designed for flat-bed FDM printing; inspect the preview and material settings.',
-      dims:[w,d,h],thumb:thumbnail(shape,w,d,h,hollow,holes),
+    const bounds=M.meshBounds(mesh());
+    const dims=[bounds.w,bounds.d,bounds.h];
+    const label=dims.map(x=>Number(x.toFixed(2))).join(' × ');
+    entries.push({id,name,category,desc:desc+' · '+label+' mm. Designed for flat-bed FDM printing; inspect the preview and material settings.',
+      dims,thumb:thumbnail(shape,w,d,h,hollow,holes),
       build:()=>M.encodeStl(mesh(),name),mesh});
   }
   for(const s of [40,60,80]) {
