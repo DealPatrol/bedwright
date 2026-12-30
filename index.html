@@ -899,6 +899,7 @@ Monitor</textarea>
     <div class="btn-row" id="mfLaserExportRow">
       <button class="btn-secondary" type="button" onclick="bwExportMyFile('svg')">Export SVG</button>
       <button class="btn-secondary" type="button" onclick="bwExportMyFile('dxf')">Export DXF</button>
+      <button class="btn-secondary" type="button" id="mfCreditBtn" style="display:none" onclick="mfDownloadCredit()">Download design credit</button>
     </div>
     <button class="btn-secondary" id="mfSendBtn" onclick="mfUseForLaser()">Use with Send to laser</button>
   </div>
@@ -2746,6 +2747,8 @@ async function mfPick(ev, machine) {
 function mfNum(id, def) { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; }
 function mfRebuild() {
   const it = MF.current; if (!it) return;
+  const creditButton = document.getElementById('mfCreditBtn');
+  if (creditButton) creditButton.style.display = it.designAttribution || it.designCredit ? 'block' : 'none';
   const info = document.getElementById('mfInfo');
   const cv = document.getElementById('mfPreview');
   try {
@@ -2813,12 +2816,18 @@ function mfDownloadCurrent() {
   if (!it.gcode) { mfMsg('Nothing to download yet.'); return; }
   bwDownload(it.gcode, mfDownloadName(it));
 }
+async function mfDownloadCredit() {
+  const it = MF.current; if (!it || (!it.designAttribution && !it.designCredit)) return;
+  const a = it.designAttribution || {};
+  const text = [a.title ? 'Design: '+a.title : '', a.author ? 'Author: '+a.author : '', a.source ? 'Source: '+a.source : '', a.sourceUrl || '', a.license ? 'License: '+a.license : '', a.licenseUrl || '', it.designCredit || '', 'Prepared or adapted in Bedwright. Keep this credit with exported files.'].filter(Boolean).join('\n');
+  await bwSaveFile(text, 'bedwright-design-credit.txt');
+}
 async function mfSaveCurrent() {
   const it = MF.current; if (!it) return;
   if (it.kind !== 'stl' && it.kind !== '3mf' && !it.gcode) { mfMsg('Nothing to save yet.'); return; }
   it.name = document.getElementById('mfName').value.trim() || it.name;
   if (!it.id) it.id = mfId();
-  const rec = { id: it.id, name: it.name, fileName: it.fileName, kind: it.kind, machine: it.machine, created: it.created, settings: it.settings || null, gcode: it.gcode || null, text: it.text || null, blob: it.blob || null };
+  const rec = { id: it.id, name: it.name, fileName: it.fileName, kind: it.kind, machine: it.machine, created: it.created, settings: it.settings || null, gcode: it.gcode || null, text: it.text || null, blob: it.blob || null, designCredit: it.designCredit || null, designAttribution: it.designAttribution || null };
   try { await mfPut(rec); mfMsg('Saved "' + it.name + '".'); await renderMyFiles(); }
   catch (e) { mfMsg('Could not save: ' + e.message); }
 }

@@ -975,7 +975,13 @@ function modelOpt(m, opt) {
   return Object.assign({}, opt, { scalePct: m.scalePct, rotX: m.rotX, rotY: m.rotY, rotZ: m.rotZ });
 }
 
+function syncExplicitSelection(opt) {
+  if (opt.selectedModelId == null) return; // one-tap uses its single model
+  if (!modelById(opt.selectedModelId)) throw new Error('The selected model is no longer on the bed.');
+  selectedId = opt.selectedModelId;
+}
 function applyUiTransformToSelected(opt) {
+  syncExplicitSelection(opt);
   const m = modelById(selectedId) || models[0];
   if (!m) return;
   if (opt.scalePct != null) m.scalePct = opt.scalePct;
@@ -1082,6 +1088,7 @@ function layoutReply(type, opt, forceArrange) {
     verts: lay.combined,
     models: lay.infos,
     selectedId: sel ? sel.id : null,
+    selectionEpoch: opt.selectionEpoch,
     arrangeOk: arrangeState.ok,
     arrangeMessage: arrangeState.message
   });
@@ -1118,6 +1125,7 @@ self.onmessage = async function(ev) {
       models.forEach(x => { x.placed = false; });
       layoutReply(models.length === 1 ? 'parsed' : 'transformed', opt, true);
     } else if (msg.cmd === 'duplicate') {
+      syncExplicitSelection(opt);
       const src = modelById(msg.id) || modelById(selectedId) || models[0];
       if (!src) throw new Error('No model loaded.');
       const count = Math.max(1, Math.min(30, Math.round(msg.count || 1)));
@@ -1127,6 +1135,7 @@ self.onmessage = async function(ev) {
       models.forEach(x => { x.placed = false; });
       layoutReply('transformed', opt, true);
     } else if (msg.cmd === 'remove') {
+      syncExplicitSelection(opt);
       const idx = models.findIndex(m => m.id === msg.id);
       if (idx < 0) throw new Error('That model is not on the bed.');
       models.splice(idx, 1);
@@ -1139,9 +1148,11 @@ self.onmessage = async function(ev) {
       models.forEach(x => { x.placed = false; });
       layoutReply('transformed', opt, models.length > 1);
     } else if (msg.cmd === 'select') {
-      if (modelById(msg.id)) selectedId = msg.id;
-      layoutReply('transformed', opt, false);
+      if (!modelById(msg.id)) throw new Error('The selected model is no longer on the bed.');
+      selectedId = msg.id;
+      if (!msg.silent) layoutReply('transformed', opt, false);
     } else if (msg.cmd === 'arrange') {
+      syncExplicitSelection(opt);
       if (!models.length) throw new Error('No model loaded.');
       models.forEach(x => { x.placed = false; });
       layoutReply('transformed', opt, true);
