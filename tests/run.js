@@ -1079,6 +1079,48 @@ async function main() {
     await assert.rejects(lib.uploadPrepared({type:'moonraker',url:'https://printer.example'},'; fixture','test-preview.gcode',async()=>({ok:true,json:async()=>({item:{path:'test-preview.gcode'},print_started:true})})),/upload-only/);
   });
 
+  await test('Photo to 3D uses the same upload-only host path and verifies the handoff', async () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-photo3d-ui.js'), 'utf8');
+    const lib = require('../js/bw-ready-library.js');
+    for (const type of ['octoprint', 'moonraker']) {
+      let calls = 0, accepted = false, approved = false, toasts = [];
+      let link = { type, url: 'https://printer.example' };
+      let m = { id: 'chosen', name: 'Chosen printer', kind: type === 'moonraker' ? 'klipper' : 'fdm' };
+      const state = { prep: {}, gcode: '; test fixture', gcodeProfileId: m.id, busy: false, uploading: false };
+      const fetcher = async (url, req) => {
+        calls++;
+        assert.ok(url.endsWith(type === 'moonraker' ? '/server/files/upload' : '/api/files/local'));
+        assert.strictEqual(req.body.get('print'), 'false');
+        assert.strictEqual(req.body.get('select'), type === 'moonraker' ? null : 'false');
+        assert.strictEqual(req.redirect, 'error');
+        assert.strictEqual(req.body.get('file').name, 'bedwright-fixture.gcode');
+        return { ok: true, json: async () => accepted ?
+          (type === 'moonraker' ? { result: { item: { path: 'bedwright-fixture.gcode' }, print_started: false, print_queued: false } } :
+          { files: { local: { name: 'bedwright-fixture.gcode' } } }) : {} };
+      };
+      const ctx = { window: { BWReadyLibrary: { uploadPrepared: (c,g,f) => lib.uploadPrepared(c,g,f,fetcher) } }, location: { protocol: 'https:' },
+        localStorage: { getItem: () => JSON.stringify(link) }, S: state, P: { machineKind: p => p.kind },
+        machine: () => m, base: () => 'bedwright-fixture', renderPrint: () => {}, bwToast: (msg) => toasts.push(msg),
+        confirm: text => { assert.match(text, /without starting a print/); return approved; } };
+      vm.createContext(ctx);
+      vm.runInContext(src.slice(src.indexOf('const BWPrintLink ='),src.indexOf('/* ---------------- Photo to 3D screen')) +
+        src.slice(src.indexOf('  async function sendToPrinter()'),src.indexOf('  async function saveLink(test)')),ctx);
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 0, 'cancelled confirmation');
+      approved = true;
+      state.gcodeProfileId = 'stale';
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 0, 'stale profile');
+      state.gcodeProfileId = m.id;
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 1); assert.match(toasts.at(-1), /Upload not confirmed/);
+      accepted = true;
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 2); assert.match(toasts.at(-1), /Review it and start at the printer dashboard/);
+      assert.strictEqual(state.uploading, false);
+    }
+    assert.ok(!src.includes('Send to my printer and start') && !src.includes('Your printer is starting'));
+    assert.ok(src.includes('S.prep !== prepared') && src.includes('Make a relief or lithophane'));
+    const helper = fs.readFileSync(path.join(root,'js/bw-helper.js'),'utf8');
+    assert.ok(helper.includes('uploads the file for review only'));
+  });
+
   await test('design hub has explicit original-print, engraving and source navigation', () => {
     const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
     const dz=fs.readFileSync(path.join(root,'js/bw-designs.js'),'utf8');
