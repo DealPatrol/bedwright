@@ -18,6 +18,7 @@ const BWHelper = (function () {
       section,
       signed_in: !!acct.session,
       tokens: acct.wallet ? acct.wallet.tokens : null,
+      unlimited: acct.wallet?.unlimited === true,
       demo_mode: !!(acct.cfg && acct.cfg.demo)
     }, BWPhotoUI.state());
   }
@@ -174,6 +175,8 @@ const BWHelper = (function () {
       say('Warping comes from corners cooling too fast. Use a brim, keep drafts away, and for PLA keep the bed at 60°C. ABS and ASA need an enclosure.');
     } else if (/support|overhang/.test(s)) {
       say('Parts that hang out in the air need supports. When a model needs them I say so on the model card, and the 3MF opens in Bambu Studio, PrusaSlicer, Cura or OrcaSlicer with supports one click away.');
+    } else if (/token|price|cost|pay|buy|credit/.test(s) && BWAccount.st.wallet?.unlimited === true) {
+      say('Your verified owner account has unlimited tokens, with no need to buy a pack. AI providers still have their own costs and limits.');
     } else if (/token|price|cost|pay|buy|credit/.test(s)) {
       say('A photo model is ' + P.quality.standard.tokens + ' tokens (Detailed ' + P.quality.detailed.tokens + '). New accounts get ' + P.welcomeTokens + ' free. Packs: ' + P.packs.map(p => p.tokens + ' for $' + (p.cents / 100).toFixed(2)).join(', ') + '. No subscription, tokens never expire, and sizing, repair, colours and slicing are free. If a model fails, the tokens come back.');
       addAction('buy_tokens', 'See token packs');

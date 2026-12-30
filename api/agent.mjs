@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { features, json, fail, getUser, rpc, readJson, env, PRICING } from './_lib.mjs';
+import { features, json, fail, getUser, rpc, readJson, env, PRICING, hasUnlimitedCredits } from './_lib.mjs';
 
 // The Bedwright helper. Its tools run in the person's app (open a screen, set the printer, show a button),
 // so this function makes one model call per request and hands any tool calls back to the app.
@@ -86,10 +86,13 @@ export async function POST(request) {
   if (!messages.length || messages[0].role !== 'user') return fail(400, 'bad_request', 'Start with a message.');
   if (messages.length > 60) return fail(400, 'too_long', 'This chat is long. Start a new chat to keep going.');
   let usage = null;
+  let unlimited = false;
   if (f.auth) {
     const user = await getUser(request);
     if (!user) return fail(401, 'sign_in', 'Sign in to chat with the helper.');
-    if (isUserText(messages[messages.length - 1])) {
+    unlimited = hasUnlimitedCredits(user);
+    if (unlimited) usage = { tokens: null, unlimited: true };
+    else if (isUserText(messages[messages.length - 1])) {
       try { usage = await rpc('bw_chat_tick', { p_user: user.id, p_free: PRICING.freeChatPerDay, p_cost: PRICING.chatTokens }); }
       catch (e) {
         if (e.code === 'not_enough_tokens') return fail(402, 'not_enough_tokens', 'You have used today\'s free helper messages. Each extra message is ' + PRICING.chatTokens + ' token.');
@@ -102,7 +105,7 @@ export async function POST(request) {
     const resp = await client.beta.messages.create({
       model: env('BEDWRIGHT_AGENT_MODEL') || 'claude-opus-5-6',
       max_tokens: 4000,
-      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: SYSTEM + (unlimited ? '\nThis verified owner account has unlimited app tokens. Do not suggest buying token packs or deducting credits.' : ''), cache_control: { type: 'ephemeral' } }],
       tools: TOOLS,
       messages,
       output_config: { effort: 'low' },
