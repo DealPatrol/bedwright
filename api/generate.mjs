@@ -1,4 +1,4 @@
-import { features, json, fail, getUser, rpc, table, readJson, env, PRICING } from './_lib.mjs';
+import { features, json, fail, getUser, rpc, table, readJson, env, PRICING, hasUnlimitedCredits } from './_lib.mjs';
 
 const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -22,9 +22,11 @@ export async function POST(request) {
   if (image.length > 8 * 1024 * 1024) return fail(413, 'too_big', 'This photo is too large. Try a smaller one.');
   const price = PRICING.quality[quality];
   const id = crypto.randomUUID();
-  let balance;
+  const unlimited = hasUnlimitedCredits(user);
+  const chargedTokens = unlimited ? 0 : price.tokens;
+  let balance = null;
   try {
-    balance = await rpc('bw_spend', { p_user: user.id, p_amount: price.tokens, p_reason: 'photo_model_' + quality, p_ref: 'job:' + id });
+    if (chargedTokens) balance = await rpc('bw_spend', { p_user: user.id, p_amount: chargedTokens, p_reason: 'photo_model_' + quality, p_ref: 'job:' + id });
   } catch (e) {
     if (e.code === 'not_enough_tokens') return fail(402, 'not_enough_tokens', 'You need ' + price.tokens + ' tokens for this model.');
     throw e;
@@ -36,12 +38,13 @@ export async function POST(request) {
   });
   const q = await r.json().catch(() => ({}));
   if (!r.ok || !q.request_id) {
-    const back = await rpc('bw_credit', { p_user: user.id, p_amount: price.tokens, p_reason: 'refund', p_ref: 'refund:' + id });
+    if (!chargedTokens) return fail(502, 'service_error', 'The 3D service did not take the photo. No tokens were charged.');
+    const back = await rpc('bw_credit', { p_user: user.id, p_amount: chargedTokens, p_reason: 'refund', p_ref: 'refund:' + id });
     return fail(502, 'service_error', 'The 3D service did not take the photo, so your tokens are back (' + back + ').');
   }
   await table('POST', 'bw_jobs', {
-    id, user_id: user.id, provider: price.provider, model: price.model, quality, tokens: price.tokens, status: 'queued',
+    id, user_id: user.id, provider: price.provider, model: price.model, quality, tokens: chargedTokens, status: 'queued',
     fal_request_id: q.request_id, status_url: q.status_url, response_url: q.response_url, name: String(body.name || '').slice(0, 80)
   }, 'return=minimal');
-  return json({ job: id, balance, tokens: price.tokens });
+  return json({ job: id, balance, tokens: chargedTokens, unlimited });
 }

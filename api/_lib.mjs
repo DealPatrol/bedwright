@@ -60,6 +60,14 @@ export async function getUser(request) {
   return u && u.id ? u : null;
 }
 
+// Owner entitlement is server-only and only follows a verified Supabase identity.
+export function hasUnlimitedCredits(user) {
+  const owner = env('BEDWRIGHT_OWNER_EMAIL').trim().toLowerCase();
+  return !!(owner && user && user.id && user.is_anonymous !== true
+    && typeof user.email === 'string' && user.email.trim().toLowerCase() === owner
+    && typeof user.email_confirmed_at === 'string' && Number.isFinite(Date.parse(user.email_confirmed_at)));
+}
+
 // Call one of the bw_* database functions with the service key.
 export async function rpc(fn, args) {
   const r = await fetch(env('SUPABASE_URL') + '/rest/v1/rpc/' + fn, {

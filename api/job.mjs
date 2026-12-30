@@ -17,11 +17,11 @@ export function normalize(out) {
 async function failJob(job, message) {
   await table('PATCH', 'bw_jobs?id=eq.' + job.id, { status: 'failed', error: message.slice(0, 300), updated_at: new Date().toISOString() }, 'return=minimal');
   let balance = null;
-  if (!job.refunded) {
+  if (!job.refunded && job.tokens > 0) {
     balance = await rpc('bw_credit', { p_user: job.user_id, p_amount: job.tokens, p_reason: 'refund', p_ref: 'refund:' + job.id });
     await table('PATCH', 'bw_jobs?id=eq.' + job.id, { refunded: true }, 'return=minimal');
   }
-  return json({ status: 'failed', message: message + ' Your ' + job.tokens + ' tokens are back.', balance });
+  return json({ status: 'failed', message: message + (job.tokens > 0 ? ' Your ' + job.tokens + ' tokens are back.' : ' No tokens were charged.'), balance });
 }
 
 // Checks a photo-to-3D job. When it is done, returns links to the model and its texture.

@@ -32,6 +32,7 @@ New accounts get 10 free tokens (one Standard model, $0.30 to you). A failed mod
 | `STRIPE_SECRET_KEY` | Stripe, Developers, API keys (`sk_live_...`) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe, Developers, Webhooks: add endpoint `https://bedwright.vercel.app/api/stripe-webhook` with events `checkout.session.completed` and `checkout.session.async_payment_succeeded`, then copy its signing secret |
 | `REVENUECAT_WEBHOOK_AUTH` | iPhone app only: any long random text, also pasted into RevenueCat's webhook Authorization field |
+| `BEDWRIGHT_OWNER_EMAIL` | Optional private server-only setting: exact verified owner email. Owner does not spend tokens; other accounts unchanged. No provider costs are waived. Do not put the email in source or public config. |
 | `BEDWRIGHT_AGENT_MODEL` | Optional. Leave empty for `claude-opus-5-6` |
 
 Redeploy after adding them. `/api/config` then shows which parts are on.

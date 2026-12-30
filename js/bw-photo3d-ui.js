@@ -132,7 +132,13 @@ const BWAccount = (function () {
     const cfg = await config();
     const native = BW_NATIVE;
     if (!st.session) { openSheet(); bwToast('Sign in first, then pick a pack.'); return; }
-    if (native) return buyApple(packId);
+    if (st.wallet?.unlimited === true) { bwToast('Your owner account has unlimited tokens.'); return; }
+    if (native) {
+      const wallet = await refreshWallet();
+      if (!wallet) { bwToast('Could not verify your account. Try again.', true); return; }
+      if (wallet.unlimited === true) { bwToast('Your owner account has unlimited tokens.'); return; }
+      return buyApple(packId);
+    }
     if (!cfg.features.pay) { bwToast('Buying tokens is not switched on for this site yet.', true); return; }
     try {
       const r = await api('/api/checkout', { method: 'POST', json: { pack: packId } });
@@ -166,6 +172,7 @@ const BWAccount = (function () {
   /* ----- header pill and sheet ----- */
   function pillHtml() {
     const cfg = st.cfg;
+    if (st.wallet?.unlimited === true) return '<span class="p3-coin"></span><b>Unlimited</b>';
     if (st.wallet) return '<span class="p3-coin"></span><b>' + st.wallet.tokens + '</b> tokens';
     if (st.session) return '<span class="p3-coin"></span> Tokens';
     return cfg && cfg.features.auth ? 'Sign in' : '<span class="p3-coin"></span> Tokens';
@@ -194,7 +201,9 @@ const BWAccount = (function () {
         '<button type="button" class="p3-btn-light" onclick="BWAccount._email()">Email me a sign-in link</button>';
     } else {
       const w = st.wallet;
-      top = '<div class="p3-balance"><span class="p3-coin"></span>' + (w ? w.tokens : '…') + '<span style="font-size:16px;font-weight:600;color:var(--muted)">tokens</span></div>' +
+      if (w?.unlimited === true) {
+        top = '<div class="p3-balance"><span class="p3-coin"></span>Unlimited</div><p class="p3-mini">Verified owner access. Photo models and helper messages do not deduct Bedwright tokens. Upstream AI provider costs and service limits still apply.</p>';
+      } else top = '<div class="p3-balance"><span class="p3-coin"></span>' + (w ? w.tokens : '…') + '<span style="font-size:16px;font-weight:600;color:var(--muted)">tokens</span></div>' +
         '<p class="p3-mini">' + (w && w.email ? 'Signed in as ' + bwEsc(w.email) + '. ' : '') + 'A photo model is ' + pr.quality.standard.tokens + ' tokens (Detailed ' + pr.quality.detailed.tokens + '). Sizing, repair, colours and slicing are free. The helper is free for ' + pr.freeChatPerDay + ' messages a day. If a model fails, the tokens come back.</p>';
     }
     let hist = '';
@@ -204,7 +213,7 @@ const BWAccount = (function () {
     }
     const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     return '<button type="button" class="x" onclick="BWAccount.closeSheet()">Close</button><h2>Tokens</h2>' + top +
-      '<h3 style="margin:16px 0 0;font-size:16px">Buy tokens</h3><p class="p3-mini">One-time packs, no subscription. Tokens never expire.</p><div class="p3-packs">' + packs + '</div>' +
+      (st.wallet?.unlimited === true ? '' : '<h3 style="margin:16px 0 0;font-size:16px">Buy tokens</h3><p class="p3-mini">One-time packs, no subscription. Tokens never expire.</p><div class="p3-packs">' + packs + '</div>') +
       '<div class="p3-compare"><div><b>No subscription</b>Pay only when you make a model.</div><div><b>Free print setup</b>Repair, sizing, colours and slicing cost nothing.</div><div><b>Money-back tokens</b>A failed model refunds itself.</div></div>' +
       hist +
       (st.session ? '<div class="p3-row2" style="margin-top:12px"><button type="button" class="p3-btn-light" onclick="BWAccount.signOut();BWAccount.closeSheet()">Sign out</button><button type="button" class="p3-btn-light" onclick="BWAccount.deleteAccount()">Delete account</button></div>' : '') +
@@ -405,10 +414,15 @@ const BWPhotoUI = (function () {
     if (has) { flow[2].className = 'on'; flow[3].className = 'on'; }
     const demoMode = !!(cfg && cfg.demo);
     $('p3Make').disabled = (!S.photo && !demoMode) || working;
-    const cost = P.PRICING.quality[S.quality].tokens;
-    $('p3Make').textContent = working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : 'Make my 3D model · ' + cost + ' tokens');
+    const unlimited = BWAccount.st.wallet?.unlimited === true;
+    const cost = unlimited ? 0 : P.PRICING.quality[S.quality].tokens;
+    $('p3Make').textContent = working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : unlimited ? 'Make my 3D model · unlimited' : 'Make my 3D model · ' + cost + ' tokens');
     $('p3Plaque').style.display = S.photo && !working ? 'block' : 'none';
     $('p3PlaqueNote').style.display = S.photo && !working ? 'block' : 'none';
+    for (const [id, key] of [['p3QStd','standard'],['p3QDet','detailed']]) {
+      const note = $(id)?.querySelector('small');
+      if (note) note.textContent = unlimited ? 'Owner access' : P.PRICING.quality[key].tokens + ' tokens';
+    }
     $('p3QStd').className = S.quality === 'standard' ? 'on' : '';
     $('p3QDet').className = S.quality === 'detailed' ? 'on' : '';
     $('p3QNote').textContent = P.PRICING.quality[S.quality].note;

@@ -761,6 +761,83 @@ async function main() {
     }
   });
 
+  await test('owner entitlement is exact, verified and fail-closed', () => {
+    const key = 'BEDWRIGHT_OWNER_EMAIL', prev = process.env[key];
+    try {
+      delete process.env[key];
+      const user = { id: 'owner-fixture', email: 'owner@example.test', email_confirmed_at: '2026-12-01T00:00:00.000Z' };
+      assert.strictEqual(lib.hasUnlimitedCredits(user), false);
+      process.env[key] = 'owner@example.test';
+      assert.strictEqual(lib.hasUnlimitedCredits(user), true);
+      assert.strictEqual(lib.hasUnlimitedCredits({...user,email:'OWNER@EXAMPLE.TEST'}), true);
+      assert.strictEqual(lib.hasUnlimitedCredits({...user,email:'owner+alias@example.test'}), false);
+      assert.strictEqual(lib.hasUnlimitedCredits({...user,email_confirmed_at:null}), false);
+      assert.strictEqual(lib.hasUnlimitedCredits({...user,is_anonymous:true}), false);
+      assert.strictEqual(lib.hasUnlimitedCredits(null), false);
+      assert.strictEqual(lib.hasUnlimitedCredits({...user,id:null}), false);
+    } finally { if(prev===undefined) delete process.env[key]; else process.env[key]=prev; }
+  });
+
+  await test('owner wallet/jobs/helper use no credits; normal customers keep charges and owner cannot buy packs', async () => {
+    const vars={BEDWRIGHT_OWNER_EMAIL:'owner@example.test',SUPABASE_URL:'https://sb.example.test',SUPABASE_ANON_KEY:'anon_fixture',SUPABASE_SERVICE_KEY:'service_fixture',FAL_KEY:'fal_fixture',ANTHROPIC_API_KEY:'anthropic_fixture',STRIPE_SECRET_KEY:'stripe_fixture',STRIPE_WEBHOOK_SECRET:'webhook_fixture'};
+    const old=Object.fromEntries(Object.keys(vars).map(k=>[k,process.env[k]])), fetchBefore=global.fetch;
+    let owner=true, verified=true, falFail=false, calls=[], savedJob=null;
+    const id='11111111-1111-4111-8111-111111111111';
+    const j=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
+    try {
+      Object.assign(process.env,vars);
+      global.fetch=async (input,init={})=>{
+        const address=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+        const p=new URL(address); let body=init.body;
+        if(!body && input instanceof Request && input.method==='POST') body=await input.clone().text();
+        let data;try{data=JSON.parse(body||'null')}catch{}
+        calls.push({path:p.pathname,host:p.hostname,data});
+        if(p.hostname==='sb.example.test'){
+          if(p.pathname==='/auth/v1/user') return j({id,email:owner?'owner@example.test':'customer@example.test',email_confirmed_at:verified?'2026-12-01T00:00:00Z':null});
+          if(p.pathname.endsWith('/bw_wallet'))return j({tokens:10,chat_today:0});
+          if(p.pathname.endsWith('/bw_ledger'))return j([]);
+          if(p.pathname.endsWith('/bw_spend'))return j(0);
+          if(p.pathname.endsWith('/bw_credit'))return j(10);
+          if(p.pathname.endsWith('/bw_chat_tick'))return j({tokens:9,chat_today:21});
+          if(p.pathname.endsWith('/bw_jobs')&&init.method==='POST'){savedJob=data;return j([])}
+          if(p.pathname.endsWith('/bw_jobs')&&init.method==='PATCH')return j([]);
+          if(p.pathname.endsWith('/bw_jobs'))return j([savedJob]);
+        }
+        if(p.hostname==='queue.fal.run')return falFail?j({error:'fixture failure'},502):j({request_id:'fixture',status_url:'https://model.example.test/status',response_url:'https://model.example.test/result'});
+        if(p.hostname==='model.example.test')return p.pathname==='/status'?j({status:'COMPLETED'}):j({error:'failed fixture'},502);
+        if(p.hostname==='api.anthropic.com')return j({id:'msg_fixture',type:'message',role:'assistant',content:[{type:'text',text:'Fixture'}],model:'claude-fixture',stop_reason:'end_turn',stop_sequence:null,usage:{input_tokens:1,output_tokens:1}});
+        if(p.hostname==='api.stripe.com')return j({url:'https://checkout.stripe.com/fixture'});
+        throw Error('Unexpected network target in fixture: '+address);
+      };
+      const mod=async name=>import(url.pathToFileURL(path.join(root,'api/'+name+'.mjs')).href);
+      const req=(name,data)=>new Request('https://bedwright.example/api/'+name,{method:data?'POST':'GET',headers:{authorization:'Bearer fixture'},...(data?{body:JSON.stringify(data)}:{})});
+      const wallet=await mod('wallet'), generate=await mod('generate'), job=await mod('job'), agent=await mod('agent'), checkout=await mod('checkout');
+      const image='data:image/png;base64,AAAA';
+      assert.strictEqual((await (await wallet.GET(req('wallet'))).json()).unlimited,true);
+      let res=await generate.POST(req('generate',{quality:'detailed',image}));assert.strictEqual(res.status,200);
+      let payload=await res.json();assert.strictEqual(payload.tokens,0);assert.strictEqual(payload.unlimited,true);assert.strictEqual(savedJob.tokens,0);assert.ok(!calls.some(c=>c.path.endsWith('/bw_spend')));
+      savedJob={...savedJob,id:payload.job,created_at:new Date().toISOString(),refunded:false};
+      res=await job.GET(new Request('https://bedwright.example/api/job?id='+payload.job,{headers:{authorization:'Bearer fixture'}}));
+      assert.match((await res.json()).message,/No tokens were charged/);assert.ok(!calls.some(c=>c.path.endsWith('/bw_credit')));
+      falFail=true;
+      res=await generate.POST(req('generate',{quality:'standard',image}));assert.strictEqual(res.status,502);assert.match((await res.json()).message,/No tokens were charged/);
+      assert.ok(!calls.some(c=>c.path.endsWith('/bw_credit')));
+      falFail=false;
+      res=await agent.POST(req('agent',{messages:[{role:'user',content:'test'}]})); assert.strictEqual(res.status,200);assert.strictEqual((await res.json()).usage.unlimited,true);assert.ok(!calls.some(c=>c.path.endsWith('/bw_chat_tick')));
+      res=await checkout.POST(req('checkout',{pack:'starter'}));assert.strictEqual(res.status,409);assert.ok(!calls.some(c=>c.host==='api.stripe.com'));
+      owner=false;
+      assert.strictEqual((await(await wallet.GET(req('wallet'))).json()).unlimited,false);
+      res=await generate.POST(req('generate',{quality:'standard',image,email:'owner@example.test',unlimited:true}));assert.strictEqual((await res.json()).tokens,10);assert.strictEqual(savedJob.tokens,10);
+      assert.ok(calls.some(c=>c.path.endsWith('/bw_spend')&&c.data.p_amount===10));
+      res=await agent.POST(req('agent',{messages:[{role:'user',content:'test'}]}));assert.strictEqual(res.status,200);assert.ok(calls.some(c=>c.path.endsWith('/bw_chat_tick')&&c.data.p_cost===1));
+      res=await checkout.POST(req('checkout',{pack:'starter'}));assert.strictEqual(res.status,200);
+      owner=true;verified=false;assert.strictEqual((await(await wallet.GET(req('wallet'))).json()).unlimited,false);
+    } finally {
+      global.fetch=fetchBefore;
+      for(const k of Object.keys(vars)){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}
+    }
+  });
+
   await test('server: Stripe signature check', async () => {
     const { verifyStripe } = await import(url.pathToFileURL(path.join(root, 'api/stripe-webhook.mjs')).href);
     const crypto = require('crypto');

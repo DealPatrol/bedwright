@@ -1,10 +1,11 @@
-import { features, json, fail, getUser, readJson, env, siteUrl, PRICING } from './_lib.mjs';
+import { features, json, fail, getUser, readJson, env, siteUrl, PRICING, hasUnlimitedCredits } from './_lib.mjs';
 
 // Opens a Stripe Checkout page for a token pack. Prices live here, so no Stripe products are needed.
 export async function POST(request) {
   if (!features().pay) return fail(503, 'not_set_up', 'Buying tokens is not switched on yet.');
   const user = await getUser(request);
   if (!user) return fail(401, 'sign_in', 'Sign in to buy tokens.');
+  if (hasUnlimitedCredits(user)) return fail(409, 'unlimited_credits', 'Your owner account has unlimited tokens. No pack is needed.');
   let body;
   try { body = await readJson(request, 10000); } catch (e) { return fail(400, 'bad_request', e.message); }
   const pack = PRICING.packs.find(p => p.id === body.pack);
