@@ -232,6 +232,74 @@ async function main() {
     assert.ok(html.includes('Import &amp; Slice STL / 3MF'));
   });
 
+  await test('Designs only builds the selected gallery and reuses unchanged results', async () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-designs.js'), 'utf8');
+    const nodes = new Map();
+    let scrolls = 0, thumbs = 0;
+    function el() {
+      const e = { children: [], style: {}, dataset: {}, writes: 0, textContent: '',
+        classList: { toggle() {} }, setAttribute() {}, addEventListener() {},
+        scrollIntoView() { scrolls++; },
+        appendChild(child) { if (child.fragment) this.children.push(...child.children); else this.children.push(child); },
+        replaceChildren() { this.writes++; this.children = []; },
+        querySelectorAll() { return this.children; } };
+      Object.defineProperty(e, 'innerHTML', { set(v) { this.writes++; this.children = []; this.html = v; } });
+      return e;
+    }
+    const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    const ix = {
+      cats: [{ slug: 'animals', name: 'Animals', count: 70 }, { slug: 'plants', name: 'Plants', count: 1 }],
+      sources: [{ style: 'solid' }, { style: 'line' }],
+      items: Array.from({ length: 71 }, (_, i) => ['a/' + i, 'Design ' + i, i === 70 ? 1 : 0, i % 2, -1, '', 'design ' + i])
+    };
+    let printer = { name: 'Printer A' };
+    const ctx = {
+      document: {
+        getElementById: get, querySelectorAll() { return []; }, createElement: el,
+        createDocumentFragment() { return Object.assign(el(), { fragment: true }); }
+      },
+      BW_READY_PRINTS: [{ id: 'tray', name: 'Tray', desc: 'Storage' }],
+      bwThumbSvg() { thumbs++; return '<svg></svg>'; }, bwPrinterProfile() { return printer; },
+      bwSyncTabs() {}, location: { hash: '#designs' }, history: { replaceState() {} }, ix
+    };
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(0, src.indexOf('// Hook the Designs tab')), ctx);
+    vm.runInContext('BW_DZ.index = ix; BW_DZ.featured = ix.items;', ctx);
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(get('dzGrid').children.length, 60);
+    assert.strictEqual(thumbs, 0, 'opening Art must not build the hidden print pane');
+    const first = get('dzGrid').children[0], category = get('dzCats').children[0];
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(get('dzGrid').children[0], first, 'unchanged cards retain identity');
+    assert.strictEqual(get('dzCats').children[0], category, 'category handlers are retained');
+    assert.strictEqual(scrolls, 0, 'render must not force scrolling/layout');
+    vm.runInContext('bwDzMore()', ctx);
+    assert.strictEqual(get('dzGrid').children.length, 71, 'pagination still grows the gallery');
+    vm.runInContext("BW_DZ.query = '70'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1);
+    vm.runInContext("BW_DZ.query = ''; BW_DZ.cat = 'plants'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1);
+    vm.runInContext("BW_DZ.cat = 'all'; BW_DZ.style = 'line'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 35);
+    vm.runInContext("BW_DZ.query = ''; bwDzSwitchKind('print')", ctx);
+    assert.strictEqual(thumbs, 1);
+    const card = get('dzPrintGrid').children[0];
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(thumbs, 1, 'Print tab entry must not rebuild twice');
+    assert.strictEqual(get('dzPrintGrid').children[0], card);
+    printer = { name: 'Printer B' };
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.ok(get('dzPrintMachine').textContent.includes('Printer B'));
+    assert.strictEqual(thumbs, 1, 'printer changes only update the note');
+    vm.runInContext("BW_DZ.query = 'missing'; bwDzReadyRender()", ctx);
+    assert.strictEqual(get('dzPrintGrid').children.length, 0);
+    assert.ok(get('dzPrintEmpty').textContent.includes('No matching'));
+    vm.runInContext("bwDzSwitchKind('more')", ctx);
+    assert.strictEqual(get('dzSearch').disabled, true);
+    await vm.runInContext("bwDzRoute('designs/plants')", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1, 'category deep link clears search/style');
+  });
+
   await test('app shell: Home screen, tab bar and dark theme are wired up', () => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ['id="homeSection"', 'id="homeMode"', 'id="filesMode"', 'js/bw-shell.js', 'css/bw-app.css', 'href="#photo"', 'href="#designs"', 'href="#make/terrain"', "if (m === 'home') setMode('home');", 'viewport-fit=cover']

@@ -15,7 +15,10 @@ const BW_DZ = {
   list: [],
   current: null,
   featured: null,
-  kind: 'art'
+  kind: 'art',
+  renderedArt: null,
+  renderedPrint: null,
+  renderedCats: null
 };
 
 function bwDzFile(id) { return 'designs/' + id[0] + '/' + id.slice(2) + '.svg'; }
@@ -86,24 +89,39 @@ function bwDzRenderCats() {
   const ix = BW_DZ.index;
   const el = document.getElementById('dzCats');
   if (!ix || !el) return;
+  // Category buttons are stable for the loaded index. Reuse their handlers
+  // instead of rebuilding them and forcing scroll/layout on every tab visit.
+  const previous = BW_DZ.renderedCats;
+  if (previous && previous.index === ix) {
+    if (previous.cat === BW_DZ.cat) return;
+    el.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.category === BW_DZ.cat;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    BW_DZ.renderedCats = { index: ix, cat: BW_DZ.cat };
+    return;
+  }
   el.innerHTML = '';
   const all = [{ slug: 'all', name: 'All', count: ix.items.length }].concat(ix.cats.filter(c => c.count));
   all.forEach(c => {
     const b = document.createElement('button');
     b.type = 'button';
+    b.dataset.category = c.slug;
     b.className = 'cat-tab' + (c.slug === BW_DZ.cat ? ' active' : '');
     b.setAttribute('aria-pressed', c.slug === BW_DZ.cat ? 'true' : 'false');
     b.innerHTML = bwDzEsc(c.name) + '<small>' + c.count.toLocaleString('en-US') + '</small>';
     b.onclick = () => { BW_DZ.cat = c.slug; BW_DZ.page = 1; bwDzRender(); bwDzSetHash(); };
     el.appendChild(b);
   });
-  const active = el.querySelector('.active');
-  if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+  BW_DZ.renderedCats = { index: ix, cat: BW_DZ.cat };
 }
 
 function bwDzRender() {
   const ix = BW_DZ.index;
   if (!ix) return;
+  const key = JSON.stringify([BW_DZ.cat, BW_DZ.style, BW_DZ.query, BW_DZ.page]);
+  if (BW_DZ.renderedArt && BW_DZ.renderedArt.index === ix && BW_DZ.renderedArt.key === key) return;
   bwDzRenderCats();
   document.querySelectorAll('.dz-style').forEach(b => {
     const on = b.dataset.style === BW_DZ.style;
@@ -135,17 +153,22 @@ function bwDzRender() {
     ? n.toLocaleString('en-US') + ' design' + (n === 1 ? '' : 's') + catName + (BW_DZ.query ? ' matching "' + BW_DZ.query + '"' : '') + (show.length < n ? '. Showing ' + show.length + '.' : '.')
     : 'No designs match' + (BW_DZ.query ? ' "' + BW_DZ.query + '"' : '') + catName + '. Try a simpler word, or pick All.';
   document.getElementById('dzMore').style.display = show.length < n ? 'block' : 'none';
+  BW_DZ.renderedArt = { index: ix, key };
 }
 
 function bwDzReadyRender() {
   const grid = document.getElementById('dzPrintGrid');
   if (!grid || typeof BW_READY_PRINTS === 'undefined') return;
+  const prof = typeof bwPrinterProfile === 'function' ? bwPrinterProfile() : null;
+  const machineNote = prof ? 'Selected filament printer: ' + prof.name : 'Select your filament printer on the Print tab.';
+  const machineEl = document.getElementById('dzPrintMachine');
+  if (machineEl.textContent !== machineNote) machineEl.textContent = machineNote;
+  const previous = BW_DZ.renderedPrint;
+  if (previous && previous.models === BW_READY_PRINTS && previous.length === BW_READY_PRINTS.length && previous.query === BW_DZ.query) return;
   const query = BW_DZ.query.toLowerCase().split(/\s+/).filter(Boolean);
   const models = BW_READY_PRINTS.filter(m => query.every(w => (m.name+' '+(m.category||'')+' '+m.desc).toLowerCase().includes(w)));
   const count = document.getElementById('dzReadyCount');
   if (count) count.textContent = BW_READY_PRINTS.length + ' original 3D models';
-  const prof = typeof bwPrinterProfile === 'function' ? bwPrinterProfile() : null;
-  document.getElementById('dzPrintMachine').textContent = prof ? 'Selected filament printer: ' + prof.name : 'Select your filament printer on the Print tab.';
   grid.replaceChildren();
   for(const m of models) {
     const card = document.createElement('button');
@@ -155,6 +178,7 @@ function bwDzReadyRender() {
     grid.appendChild(card);
   }
   document.getElementById('dzPrintEmpty').textContent=models.length?models.length+' original models': 'No matching original models. Browse more models or try another search.';
+  BW_DZ.renderedPrint = { models: BW_READY_PRINTS, length: BW_READY_PRINTS.length, query: BW_DZ.query };
 }
 function bwDzSwitchKind(kind) {
   BW_DZ.kind=kind;
@@ -332,8 +356,9 @@ function bwDzShow() {
   return bwDzLoad().then(ix => {
     const t = document.getElementById('dzTotal');
     if (t) t.textContent = ix.items.length.toLocaleString('en-US');
+    // Only populate the selected pane. The print gallery used to be built
+    // even while hidden (and twice when Print was selected).
     bwDzSwitchKind(BW_DZ.kind);
-    bwDzReadyRender();
     return ix;
   }).catch(() => {
     document.getElementById('dzCount').textContent = 'The design library could not load. Check your connection and open this tab again.';
@@ -345,11 +370,11 @@ function bwDzRoute(h) {
   return bwDzShow().then(ix => {
     if (!ix) return;
     if (h !== 'designs') {
-      bwDzSwitchKind('art');
       // A link to one category or design starts from a clean view, so the design is in the grid.
       BW_DZ.query = ''; BW_DZ.style = 'all';
       const box = document.getElementById('dzSearch');
       if (box) box.value = '';
+      bwDzSwitchKind('art');
     }
     if (h.indexOf('design/') === 0) {
       const id = h.slice(7);
