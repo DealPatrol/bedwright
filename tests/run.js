@@ -818,6 +818,17 @@ async function main() {
     assert.strictEqual(ui.splitUsState('Diner Charleston West Virginia').state, 'West Virginia');
   });
 
+  await test('dense star plaques are closed solids with no loose specks', () => {
+    const sky = loadJson('data/sky.json');
+    const buf = fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf'));
+    const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+    [[Date.UTC(2025, 4, 25, 3, 27), 180], [Date.UTC(2026, 0, 1, 3), 140], [Date.UTC(2024, 7, 11, 4), 220]].forEach(([utcMs, sizeMm]) => {
+      const r = generators.build('stars', { sky, style: 'holes', lat: 34.17, lon: -86.84, utcMs, maxMag: 5.8, lines: false, sizeMm, title: 'Our First Date', subtitle: 'Cullman' }, { font });
+      assert.strictEqual(r.parts[0].groups.length, 1, 'one plate, no specks');
+      assert.ok(meshLib.manifoldReport(r.mesh).watertight, 'plaque ' + sizeMm + ' is watertight');
+    });
+  });
+
   await test('premium map pages, data files and deep links are wired in', () => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ['data-gen="terrain"', 'data-gen="city"', 'data-gen="stars"', 'js/bw-maps.js', 'js/bw-maps-ui.js', 'vendor/clipper.js', 'make\\/([a-z]+)', 'genPartsRow'].forEach(k => assert.ok(html.includes(k), 'index.html missing ' + k));
