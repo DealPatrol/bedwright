@@ -43,7 +43,8 @@
     const bounds=M.meshBounds(mesh());
     const dims=[bounds.w,bounds.d,bounds.h];
     const label=dims.map(x=>Number(x.toFixed(2))).join(' × ');
-    entries.push({id,name,category,desc:desc+' · '+label+' mm. Designed for flat-bed FDM printing; inspect the preview and material settings.',
+    entries.push({id,name,category:{Organize:'Desk & tech',Desk:'Desk & tech',Gifts:'Gifts & holidays'}[category]||category,
+      family:id.replace(/-\d+$/,''),familyName:name.replace(/ \d+ mm$/,''),variant:w+' mm',desc:desc+' · '+label+' mm. Designed for flat-bed FDM printing; inspect the preview and material settings.',
       dims,thumb:thumbnail(shape,w,d,h,hollow,holes),
       build:()=>M.encodeStl(mesh(),name),mesh});
   }

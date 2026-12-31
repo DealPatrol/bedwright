@@ -335,6 +335,7 @@ async function main() {
     visibility([{ isIntersecting: false }]);
     while (frames.length) frames.shift()();
     assert.strictEqual(paints, 6, 'queued frames must not paint after leaving the viewport');
+  });
   await test('Designs only builds the selected gallery and reuses unchanged results', async () => {
     const src = fs.readFileSync(path.join(root, 'js/bw-designs.js'), 'utf8');
     const nodes = new Map();
@@ -361,6 +362,7 @@ async function main() {
         getElementById: get, querySelectorAll() { return []; }, createElement: el,
         createDocumentFragment() { return Object.assign(el(), { fragment: true }); }
       },
+      BWBuildLibrary: require('../js/bw-build-library.js'),
       BW_READY_PRINTS: [{ id: 'tray', name: 'Tray', desc: 'Storage' }],
       bwThumbSvg() { thumbs++; return '<svg></svg>'; }, bwPrinterProfile() { return printer; },
       bwSyncTabs() {}, location: { hash: '#designs' }, history: { replaceState() {} }, ix
@@ -1234,6 +1236,37 @@ async function main() {
       assert.strictEqual(decoded.tris.length,b.triCount,model.id);
       assert.ok(M.manifoldReport(decoded).watertight,model.id);
     }
+  });
+  await test('parametric build library: every size is a closed solid that fits a 220 mm bed', () => {
+    const M=require('../js/bw-mesh.js'), lib=require('../js/bw-build-library.js');
+    assert.ok(lib.families.length>=100 && lib.entries.length>=400);
+    assert.strictEqual(new Set(lib.entries.map(x=>x.id)).size,lib.entries.length);
+    for(const e of lib.entries){
+      const m=e.mesh(), b=M.meshBounds(m);
+      assert.ok(b.finite && Math.abs(b.minZ)<1e-9 && b.w<=211 && b.d<=211 && b.h<=240,e.id);
+      assert.ok(M.manifoldReport(m).watertight,e.id);
+      let v=0; m.tris.forEach(([a,c,d])=>{v+=a[0]*(c[1]*d[2]-c[2]*d[1])-a[1]*(c[0]*d[2]-c[2]*d[0])+a[2]*(c[0]*d[1]-c[1]*d[0]);});
+      assert.ok(v>0,e.id+' faces point outward');
+    }
+    for(const f of lib.families) assert.ok(fs.existsSync(path.join(root,'img/builds',f.id+'.webp')),f.id+' thumbnail');
+  });
+  await test('one size of every build slices with the filament its volume needs', async () => {
+    const lib=require('../js/bw-build-library.js');
+    for(const f of lib.families){
+      const e=f.models[0], r=await sliceOne(e.build(),{quality:'draft',infill:100,walls:2,supports:'none',adhesion:'none'});
+      let v=0; e.mesh().tris.forEach(([a,c,d])=>{v+=(a[0]*(c[1]*d[2]-c[2]*d[1])-a[1]*(c[0]*d[2]-c[2]*d[0])+a[2]*(c[0]*d[1]-c[1]*d[0]))/6;});
+      const ratio=r.stats.filamentM*1000*Math.PI*0.875*0.875/v;
+      assert.ok(ratio>0.8 && ratio<1.6,e.id+' '+ratio.toFixed(2));
+      checkGcode(r.gcode);
+    }
+  });
+  await test('build search and size grouping', () => {
+    const lib=require('../js/bw-build-library.js');
+    const grouped=lib.group(lib.entries);
+    assert.strictEqual(grouped.length,lib.families.length);
+    assert.ok(lib.filter(lib.entries,'gridfinity 3x2').length>0);
+    assert.ok(lib.filter(lib.entries,'bento').every(e=>e.category==='Bento boxes'));
+    assert.strictEqual(lib.filter(lib.entries,'vase','Workshop').length,0);
   });
   await test('every new original model generates bounded slicer layers', async () => {
     const lib=require('../js/bw-ready-library.js');

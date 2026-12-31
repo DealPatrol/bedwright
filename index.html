@@ -299,9 +299,12 @@
 
     <div class="card" id="enderReadyCard">
       <label>Ready to print: tap a design to slice it</label>
-      <p class="note">Original Bedwright models. Tap to prepare for My 3D Printer. Review the selected printer, PLA profile temperatures and preview before starting a job. Bambu profiles get an STL to slice in Bambu Studio.</p>
+      <p class="note">Original Bedwright models. Pick a size, then tap the picture to prepare it for My 3D Printer. Review the selected printer, PLA profile temperatures and preview before starting a job. Bambu profiles get an STL to slice in Bambu Studio.</p>
       <input type="search" id="enderReadySearch" aria-label="Search ready print models" placeholder="Search ready prints…" autocomplete="off">
+      <div class="cat-tabs" id="enderReadyCats" role="group" aria-label="Model categories" style="margin-top:10px"></div>
       <div class="photo-grid" id="enderReadyGrid"></div>
+      <p class="note" id="enderReadyCount" role="status"></p>
+      <button type="button" class="btn-secondary" id="enderReadyMore" style="display:none">Show more designs</button>
       <div id="enderTapResult" style="display:none; margin-top:12px;">
         <h3 id="enderTapTitle" style="margin:6px 0 4px;"></h3>
         <p class="note" id="enderTapDesc"></p>
@@ -406,7 +409,7 @@
   <div class="dz-hero">
     <div class="dz-kicker">Free design library</div>
     <h2 class="dz-title">Pick a design. Make it yours.</h2>
-    <p class="dz-sub"><strong><span id="dzTotal">10,000+</span> engraving artworks</strong> and <strong id="dzReadyCount">35 original 3D models</strong> built right into Bedwright.</p>
+    <p class="dz-sub"><strong><span id="dzTotal">10,000+</span> engraving artworks</strong> and <strong id="dzReadyCount">481 original 3D models</strong> built right into Bedwright.</p>
     <p class="dz-sub">Silhouettes and line art from open-licence art sets that allow commercial use. Tap one to engrave it, cut a stencil, or print a cookie cutter or 3D badge.</p>
     <div class="dz-picker" role="group" aria-label="Design library type">
       <button type="button" class="btn-secondary dz-kind active" data-kind="art" aria-pressed="true">Engrave / badge</button>
@@ -426,18 +429,22 @@
     <div class="card">
       <h3>Original, buildable 3D models</h3>
       <p class="note" id="dzPrintMachine"></p>
-      <p class="note">Tap a model to prepare it for your selected filament printer. No external download. Review settings before sending; never leave a printer unattended.</p>
+      <p class="note">Pick a size, then tap the picture to prepare it for your selected filament printer. No external download. Review settings before sending; never leave a printer unattended.</p>
+      <div class="cat-tabs" id="dzPrintCats" role="group" aria-label="Model categories"></div>
       <div class="photo-grid" id="dzPrintGrid"></div>
       <p class="note" id="dzPrintEmpty" role="status"></p>
+      <button type="button" class="btn-secondary" id="dzPrintMore" style="display:none">Show more designs</button>
     </div>
   </div>
   <div id="dzMorePane" style="display:none">
     <div class="card">
       <h3>Find more creator models and artworks</h3>
       <p class="note">Browse the original model sites for more STL and 3MF files. These are external catalogs, not bundled files. Check the creator's licence and model instructions before downloading or selling prints.</p>
-      <a class="btn-link secondary" href="https://www.printables.com/search/models" target="_blank" rel="noopener noreferrer">Search Printables ↗</a>
-      <a class="btn-link secondary" href="https://www.thingiverse.com/search" target="_blank" rel="noopener noreferrer">Search Thingiverse ↗</a>
-      <a class="btn-link secondary" href="https://thangs.com/explore" target="_blank" rel="noopener noreferrer">Explore Thangs (free and paid) ↗</a>
+      <input type="search" id="dzOutside" placeholder="Type once, then open any site: dragon, planter…" autocomplete="off" aria-label="Search outside model sites">
+      <a class="btn-link secondary" href="https://www.printables.com/search/models" data-home="https://www.printables.com/search/models" data-search="https://www.printables.com/search/models?q={q}" target="_blank" rel="noopener noreferrer">Search Printables ↗</a>
+      <a class="btn-link secondary" href="https://www.thingiverse.com/search" data-home="https://www.thingiverse.com/search" data-search="https://www.thingiverse.com/search?q={q}&amp;page=1&amp;type=things&amp;sort=relevant" target="_blank" rel="noopener noreferrer">Search Thingiverse ↗</a>
+      <a class="btn-link secondary" href="https://thangs.com/explore" data-home="https://thangs.com/explore" data-search="https://thangs.com/search/{q}?scope=all" target="_blank" rel="noopener noreferrer">Search Thangs (free and paid) ↗</a>
+      <a class="btn-link secondary" href="https://makerworld.com/en/3d-models" data-home="https://makerworld.com/en/3d-models" data-search="https://makerworld.com/en/search/models?keyword={q}" target="_blank" rel="noopener noreferrer">Search MakerWorld ↗</a>
       <button type="button" class="btn-secondary" id="dzImportModel">Import an STL or 3MF</button>
       <h3>More engraving artwork</h3>
       <a class="btn-link secondary" href="https://openclipart.org/" target="_blank" rel="noopener noreferrer">Browse Openclipart (CC0 artwork) ↗</a>
@@ -2997,6 +3004,7 @@ renderPrintPhotos();
 </footer>
 <script src="stl-slicer-ui.js"></script>
 <script src="js/bw-ready-library.js"></script>
+<script src="js/bw-build-library.js"></script>
 <script src="one-tap.js"></script>
 <script src="js/bw-maps-ui.js"></script>
 <script src="js/bw-generators-ui.js"></script>

@@ -1,13 +1,14 @@
 /* Bedwright service worker: lets the app open with no signal after one visit.
    Network first, so an online visit always gets the newest version; the cache is only a fallback. */
 'use strict';
-const CACHE = 'bedwright-v16';
+const CACHE = 'bedwright-v17';
 const CORE = [
   '/',
   '/index.html',
   '/stl-slicer-ui.js',
   '/one-tap.js',
   '/js/bw-ready-library.js',
+  '/js/bw-build-library.js',
   '/stl-slicer-worker.js',
   '/js/bw-profiles.js',
   '/js/bw-export.js',
