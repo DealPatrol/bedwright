@@ -793,6 +793,14 @@ async function main() {
     });
   });
 
+  await test('star lampshade warns when a piece will not fit the printer', () => {
+    const f = o => generators.build('stars', Object.assign({ style: 'lamp', bedX: 220, bedY: 220, bedZ: 250 }, o), {}).lamp.tooBig;
+    assert.deepStrictEqual(f({}), []);
+    assert.deepStrictEqual(f({ bottomMm: 500, topMm: 270, heightMm: 245 }), []);
+    assert.ok(/tall/.test(f({ heightMm: 300 }).join()));
+    assert.ok(/holder/.test(f({ bottomMm: 400, topMm: 380 }).join()));
+  });
+
   await test('place search falls back to the town when a business is not on the map', async () => {
     const src = fs.readFileSync(path.join(root, 'js/bw-maps-ui.js'), 'utf8');
     const asked = [];

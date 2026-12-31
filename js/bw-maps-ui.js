@@ -426,7 +426,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
         sizeMm: numv('genStSize', 140), baseMm: numv('genStBase', 2.4), style: val('genStStyle', 'holes'),
         maxMag: numv('genStMag', 4.6), lines: !!val('genStLines', true), title: val('genStTitle', ''), subtitle: val('genStSub', ''),
         bottomMm: numv('genLampBottom', 250), topMm: numv('genLampTop', 180), heightMm: numv('genLampHeight', 200), wallMm: numv('genLampWall', 2),
-        holeMm: numv('genLampHole', 11), dropMm: numv('genLampDrop', 25), piece: val('genLampPiece', 'all'), bedX: bwGenPrinterBed().x, bedY: bwGenPrinterBed().y
+        holeMm: numv('genLampHole', 11), dropMm: numv('genLampDrop', 25), piece: val('genLampPiece', 'all'), bedX: bwGenPrinterBed().x, bedY: bwGenPrinterBed().y, bedZ: bwGenPrinterBed().z
       };
     }
     return {};
@@ -521,6 +521,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
   async function downloadLamp() {
     const r = typeof BW_GEN !== 'undefined' ? BW_GEN.result : null;
     if (!r || !r.lamp) return;
+    if (r.lamp.tooBig.length && typeof bwToast === 'function') bwToast('Some pieces do not fit your printer. ' + r.lamp.tooBig[0], true);
     const files = {};
     r.lamp.pieces.forEach(id => { const n = id === 'holder' ? 'lamp-holder' : 'panel-' + id; files[n + '.stl'] = new Uint8Array(BWMesh.encodeStl(r.lamp.make(id), n)); });
     files['READ ME.txt'] = lampSteps(r.lamp.info);

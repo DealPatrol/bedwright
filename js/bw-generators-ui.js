@@ -150,6 +150,10 @@ function bwGenBedNote(result) {
       lines.push('Too large for ' + printer.name + ' (' + printer.x + ' × ' + printer.y + ' × ' + printer.z + ' mm).');
     } else lines.push('Fits ' + printer.name + ' bed (' + printer.x + ' × ' + printer.y + ' mm).');
   }
+  if (result.lamp && result.lamp.piece === 'all') {
+    if (result.lamp.tooBig.length) { warn = true; lines.push(...result.lamp.tooBig); }
+    else lines.push('Every piece fits ' + printer.name + '.');
+  }
   if (result.laser) {
     const lw = result.sheetW || w, lh = result.sheetH || d;
     const fitL = BWMesh.fitOnBed(lw, lh, laser.x, laser.y);

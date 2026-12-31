@@ -218,6 +218,11 @@
     const names = Array.from({ length: N }, (_, k) => String(k + 1)).concat('holder');
     const piece = names.includes(String(p.piece)) ? String(p.piece) : 'all';
     const make = id => id === 'holder' ? lay(holder(), 0) : lay(panel(+id - 1), -Math.PI / 2 - (+id - 0.5) * TAU / N);
+    // Tell people before they download pieces their printer cannot make.
+    const tooBig = [], bedX = num(p.bedX, 220), bedY = num(p.bedY, 220), bedZ = num(p.bedZ, 250);
+    if (H > bedZ) tooBig.push('Panels are ' + H + ' mm tall but the printer reaches ' + bedZ + ' mm. Lower the height.');
+    if (!MeshLib.fitOnBed(...(b => [b.w, b.d])(MeshLib.meshBounds(make('1'))), bedX, bedY).fits) tooBig.push('Panels are wider than the ' + bedX + ' × ' + bedY + ' mm bed. Make the shade narrower.');
+    if (!MeshLib.fitOnBed(...(b => [b.w, b.d])(MeshLib.meshBounds(make('holder'))), bedX, bedY).fits) tooBig.push('The holder is wider than the ' + bedX + ' × ' + bedY + ' mm bed. Make the top narrower.');
     let mesh;
     if (piece === 'all') {
       mesh = new MeshLib.Mesh();
@@ -227,7 +232,7 @@
     } else mesh = make(piece);
 
     return {
-      mesh, piece, pieces: names, make,
+      mesh, piece, pieces: names, make, tooBig,
       info: { stars, dots, panels: N, arms, facets: F, bottom: Db, top: Dt, height: H, cut, lst, boltsPerSeam: boltZ.length, holeD, drop },
       unrolled: { F, H, halfW, holes }
     };
