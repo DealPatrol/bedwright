@@ -791,6 +791,7 @@
 
   function buildStarMap(p, ctx) {
     const sky = (p.sky && p.sky.stars) ? p.sky : sampleSky();
+    if (p.style === 'lamp') return buildStarLamp(p, sky);
     const size = clamp(num(p.sizeMm, 140), 60, 300);
     const base = clamp(num(p.baseMm, 2.4), 1.2, 6);
     const style = p.style || 'holes';
@@ -863,10 +864,18 @@
     });
   }
 
+  // Full-size lampshade with the same sky (js/bw-lampshade.js).
+  function buildStarLamp(p, sky) {
+    const Lamp = isNode ? require('./bw-lampshade.js') : root.BWLampshade;
+    const unionShapes = (add, cut) => gDiff(gUnion(add.map(s => ({ outer: MeshLib.ccw(s), holes: [] }))), cut.map(s => ({ outer: MeshLib.ccw(s), holes: [] })));
+    const lamp = Lamp.build(Object.assign({}, p, { sky, utcMs: isFinite(p.utcMs) ? p.utcMs : Date.UTC(2026, 11, 24, 3) }), { altAz, gmstDeg, julianDay, unionShapes });
+    return Gen.finishExternal(lamp.mesh, 'star-lampshade', { lamp, info: lamp.info, laser: false, print: lamp.piece !== 'all' });
+  }
+
   const CATALOG = [
     { id: 'terrain', name: '3D Terrain Map', badge: 'Premium · 3D', desc: 'Any mountain, lake, park or US state as a raised relief map from real elevation data. Rectangle, circle, hexagon, heart or state shape, with a 4-colour swap guide.', print: true, laser: false, premium: true, credit: 'Elevation: AWS Terrain Tiles (USGS 3DEP, SRTM, GMTED2010 and other public sources). State borders: US Census Bureau, via us-atlas.' },
     { id: 'city', name: 'City Street Map', badge: 'Premium · 3D + Laser', desc: 'Every street of any town from OpenStreetMap, with water, parks and optional buildings. Multicolour 3MF, title plate, and a laser engrave file.', print: true, laser: true, premium: true, credit: 'Map data © OpenStreetMap contributors (ODbL), served by OpenFreeMap © OpenMapTiles. Keep the OpenStreetMap credit with prints you sell, for example in the listing or on the back of the print.' },
-    { id: 'stars', name: 'Star Map Night Light', badge: 'Premium · 3D + Laser', desc: 'The real night sky over any place on any date. Backlit plaque with star holes, constellations and a custom message.', print: true, laser: true, premium: true, credit: 'Star positions: XHIP catalogue via d3-celestial (BSD-3-Clause, Olaf Frohn). Constellation lines: IAU.' }
+    { id: 'stars', name: 'Star Map Night Light', badge: 'Premium · 3D + Laser', desc: 'The real night sky over any place on any date. Backlit plaque or a full-size lampshade, with star holes, constellations and a custom message.', print: true, laser: true, premium: true, credit: 'Star positions: XHIP catalogue via d3-celestial (BSD-3-Clause, Olaf Frohn). Constellation lines: IAU.' }
   ];
   const BUILDERS = { terrain: buildTerrain, city: buildCity, stars: buildStarMap };
 

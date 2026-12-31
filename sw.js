@@ -1,7 +1,7 @@
 /* Bedwright service worker: lets the app open with no signal after one visit.
    Network first, so an online visit always gets the newest version; the cache is only a fallback. */
 'use strict';
-const CACHE = 'bedwright-v16';
+const CACHE = 'bedwright-v17';
 const CORE = [
   '/',
   '/index.html',
@@ -20,6 +20,7 @@ const CORE = [
   '/js/bw-generators-ui.js',
   '/js/bw-maps.js',
   '/js/bw-maps-ui.js',
+  '/js/bw-lampshade.js',
   '/data/sky.json',
   '/data/us-states.json',
   '/js/bw-designs.js',

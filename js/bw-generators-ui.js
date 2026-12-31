@@ -150,6 +150,10 @@ function bwGenBedNote(result) {
       lines.push('Too large for ' + printer.name + ' (' + printer.x + ' × ' + printer.y + ' × ' + printer.z + ' mm).');
     } else lines.push('Fits ' + printer.name + ' bed (' + printer.x + ' × ' + printer.y + ' mm).');
   }
+  if (result.lamp && result.lamp.piece === 'all') {
+    if (result.lamp.tooBig.length) { warn = true; lines.push(...result.lamp.tooBig); }
+    else lines.push('Every piece fits ' + printer.name + '.');
+  }
   if (result.laser) {
     const lw = result.sheetW || w, lh = result.sheetH || d;
     const fitL = BWMesh.fitOnBed(lw, lh, laser.x, laser.y);
@@ -329,6 +333,7 @@ function bwGenBindPreview() {
 async function bwGenDownload(kind) {
   const r = BW_GEN.result;
   if (!r) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
+  if (kind === 'stl' && r.lamp && r.lamp.piece === 'all') return BWMapsUI.downloadLamp();   // the assembled shade is only a preview
   const base = (window.BWMapsUI && BWMapsUI.handles(BW_GEN.id)) ? BWMapsUI.fileBase() : 'bedwright-' + (BW_GEN.id || 'generator');
   if (kind === 'stl') await bwSaveFile(new Blob([r.stl], { type: 'model/stl' }), base + '.stl');
   else if (kind === 'svg') await bwSaveFile(r.svg, base + '.svg');
@@ -338,6 +343,7 @@ async function bwGenDownload(kind) {
 async function bwGenSendSlicer() {
   const r = BW_GEN.result;
   if (!r || !r.stl) { if (typeof bwToast === 'function') bwToast('Build a generator first.', true); return; }
+  if (r.lamp && r.lamp.piece === 'all') { if (typeof bwToast === 'function') bwToast('Pick one panel or the holder under "Show and download" first.', true); return; }
   const blob = new Blob([r.stl], { type: 'model/stl' });
   const item = { id: typeof mfId === 'function' ? mfId() : null, name: (BWGenerators.CATALOG.find(c => c.id === BW_GEN.id) || {}).name || 'Generator', fileName: ((window.BWMapsUI && BWMapsUI.handles(BW_GEN.id)) ? BWMapsUI.fileBase() : 'bedwright-' + BW_GEN.id) + '.stl', kind: 'stl', machine: 'ender', created: Date.now(), blob };
   if (typeof setPrinter === 'function') setPrinter('ender');
