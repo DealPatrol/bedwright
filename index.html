@@ -1655,12 +1655,21 @@ function buildNameKeychainGcode(text, len, wid, quality) {
   out.push('M205 X8 Y8 Z0.4 E5');
   out.push('M220 S100');
   out.push('M221 S100');
+  out.push('G21 ; millimeters');
+  out.push('G90 ; absolute positioning');
+  out.push('M82 ; absolute extrusion');
   out.push('M104 S' + NK.nozzle);
   out.push('M140 S' + NK.bed);
-  out.push('M190 S' + NK.bed);
-  out.push('M109 S' + NK.nozzle);
   out.push('; No auto bed leveling assumed: no G29 or M420, so this is safe on a stock Ender 3 / 3 Pro.');
+  // Home while the heaters warm up, so the printer moves at once and shows real X/Y/Z instead of "?".
+  out.push('M117 Homing...');
   out.push('G28 ; home all axes');
+  out.push('G1 Z10 F3000 ; lift the nozzle off the bed while it heats');
+  out.push('M117 Heating bed...');
+  out.push('M190 S' + NK.bed);
+  out.push('M117 Heating nozzle...');
+  out.push('M109 S' + NK.nozzle);
+  out.push('M117 Printing...');
   out.push('G92 E0');
   out.push('G1 Z2.0 F3000');
   out.push('G1 X0.1 Y20 Z0.3 F5000');
