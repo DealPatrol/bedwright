@@ -335,6 +335,72 @@ async function main() {
     visibility([{ isIntersecting: false }]);
     while (frames.length) frames.shift()();
     assert.strictEqual(paints, 6, 'queued frames must not paint after leaving the viewport');
+  await test('Designs only builds the selected gallery and reuses unchanged results', async () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-designs.js'), 'utf8');
+    const nodes = new Map();
+    let scrolls = 0, thumbs = 0;
+    function el() {
+      const e = { children: [], style: {}, dataset: {}, writes: 0, textContent: '',
+        classList: { toggle() {} }, setAttribute() {}, addEventListener() {},
+        scrollIntoView() { scrolls++; },
+        appendChild(child) { if (child.fragment) this.children.push(...child.children); else this.children.push(child); },
+        replaceChildren() { this.writes++; this.children = []; },
+        querySelectorAll() { return this.children; } };
+      Object.defineProperty(e, 'innerHTML', { set(v) { this.writes++; this.children = []; this.html = v; } });
+      return e;
+    }
+    const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    const ix = {
+      cats: [{ slug: 'animals', name: 'Animals', count: 70 }, { slug: 'plants', name: 'Plants', count: 1 }],
+      sources: [{ style: 'solid' }, { style: 'line' }],
+      items: Array.from({ length: 71 }, (_, i) => ['a/' + i, 'Design ' + i, i === 70 ? 1 : 0, i % 2, -1, '', 'design ' + i])
+    };
+    let printer = { name: 'Printer A' };
+    const ctx = {
+      document: {
+        getElementById: get, querySelectorAll() { return []; }, createElement: el,
+        createDocumentFragment() { return Object.assign(el(), { fragment: true }); }
+      },
+      BW_READY_PRINTS: [{ id: 'tray', name: 'Tray', desc: 'Storage' }],
+      bwThumbSvg() { thumbs++; return '<svg></svg>'; }, bwPrinterProfile() { return printer; },
+      bwSyncTabs() {}, location: { hash: '#designs' }, history: { replaceState() {} }, ix
+    };
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(0, src.indexOf('// Hook the Designs tab')), ctx);
+    vm.runInContext('BW_DZ.index = ix; BW_DZ.featured = ix.items;', ctx);
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(get('dzGrid').children.length, 60);
+    assert.strictEqual(thumbs, 0, 'opening Art must not build the hidden print pane');
+    const first = get('dzGrid').children[0], category = get('dzCats').children[0];
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(get('dzGrid').children[0], first, 'unchanged cards retain identity');
+    assert.strictEqual(get('dzCats').children[0], category, 'category handlers are retained');
+    assert.strictEqual(scrolls, 0, 'render must not force scrolling/layout');
+    vm.runInContext('bwDzMore()', ctx);
+    assert.strictEqual(get('dzGrid').children.length, 71, 'pagination still grows the gallery');
+    vm.runInContext("BW_DZ.query = '70'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1);
+    vm.runInContext("BW_DZ.query = ''; BW_DZ.cat = 'plants'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1);
+    vm.runInContext("BW_DZ.cat = 'all'; BW_DZ.style = 'line'; bwDzRender()", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 35);
+    vm.runInContext("BW_DZ.query = ''; bwDzSwitchKind('print')", ctx);
+    assert.strictEqual(thumbs, 1);
+    const card = get('dzPrintGrid').children[0];
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.strictEqual(thumbs, 1, 'Print tab entry must not rebuild twice');
+    assert.strictEqual(get('dzPrintGrid').children[0], card);
+    printer = { name: 'Printer B' };
+    await vm.runInContext('bwDzShow()', ctx);
+    assert.ok(get('dzPrintMachine').textContent.includes('Printer B'));
+    assert.strictEqual(thumbs, 1, 'printer changes only update the note');
+    vm.runInContext("BW_DZ.query = 'missing'; bwDzReadyRender()", ctx);
+    assert.strictEqual(get('dzPrintGrid').children.length, 0);
+    assert.ok(get('dzPrintEmpty').textContent.includes('No matching'));
+    vm.runInContext("bwDzSwitchKind('more')", ctx);
+    assert.strictEqual(get('dzSearch').disabled, true);
+    await vm.runInContext("bwDzRoute('designs/plants')", ctx);
+    assert.strictEqual(get('dzGrid').children.length, 1, 'category deep link clears search/style');
   });
 
   await test('app shell: Home screen, tab bar and dark theme are wired up', () => {
@@ -349,6 +415,17 @@ async function main() {
     ['/css/bw-app.css', '/js/bw-shell.js', '/fonts/SpaceGrotesk-Variable.woff2'].forEach(f => assert.ok(sw.includes(f), 'sw missing ' + f));
     const shell = fs.readFileSync(path.join(root, 'js/bw-shell.js'), 'utf8');
     assert.ok(shell.includes("if (m === 'home') { showHome(); return; }"));
+  });
+
+  await test('startup: Home shows first, saved printer is restored, laser preview text stays readable', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('<main id="homeSection">'), 'Home should be visible before scripts run');
+    assert.ok(html.includes('<div id="laserSection" style="display:none;">'), 'Laser should start hidden');
+    assert.ok(html.includes('id="laserSafety" style="display:none;"'), 'laser safety card should start hidden');
+    const fn = html.slice(html.indexOf('function bwApplyHash'), html.indexOf('bwApplyHash(true);'));
+    assert.ok(/if \(useStored\) \{[\s\S]*?localStorage\.getItem\('bw-printer'\)[\s\S]*?setPrinter\(pr\)/.test(fn), 'saved printer restored on every startup');
+    assert.ok(fn.indexOf("localStorage.getItem('bw-printer')") < fn.indexOf("if (h === 'ender' || h === 'ember')"), 'a #ender or #ember link still wins');
+    assert.ok(html.includes("ctx.fillStyle = kind === 'ender' ? '#95a1b6' : '#5b4a36';"));
   });
 
   await test('service worker caches new Phase 1 assets', () => {
@@ -1182,6 +1259,48 @@ async function main() {
       assert.ok(await lib.uploadPrepared({type,url:'https://printer.example'},'; synthetic fixture',name,fetcher));
     }
     await assert.rejects(lib.uploadPrepared({type:'moonraker',url:'https://printer.example'},'; fixture','test-preview.gcode',async()=>({ok:true,json:async()=>({item:{path:'test-preview.gcode'},print_started:true})})),/upload-only/);
+  });
+
+  await test('Photo to 3D uses the same upload-only host path and verifies the handoff', async () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-photo3d-ui.js'), 'utf8');
+    const lib = require('../js/bw-ready-library.js');
+    for (const type of ['octoprint', 'moonraker']) {
+      let calls = 0, accepted = false, approved = false, toasts = [];
+      let link = { type, url: 'https://printer.example' };
+      let m = { id: 'chosen', name: 'Chosen printer', kind: type === 'moonraker' ? 'klipper' : 'fdm' };
+      const state = { prep: {}, gcode: '; test fixture', gcodeProfileId: m.id, busy: false, uploading: false };
+      const fetcher = async (url, req) => {
+        calls++;
+        assert.ok(url.endsWith(type === 'moonraker' ? '/server/files/upload' : '/api/files/local'));
+        assert.strictEqual(req.body.get('print'), 'false');
+        assert.strictEqual(req.body.get('select'), type === 'moonraker' ? null : 'false');
+        assert.strictEqual(req.redirect, 'error');
+        assert.strictEqual(req.body.get('file').name, 'bedwright-fixture.gcode');
+        return { ok: true, json: async () => accepted ?
+          (type === 'moonraker' ? { result: { item: { path: 'bedwright-fixture.gcode' }, print_started: false, print_queued: false } } :
+          { files: { local: { name: 'bedwright-fixture.gcode' } } }) : {} };
+      };
+      const ctx = { window: { BWReadyLibrary: { uploadPrepared: (c,g,f) => lib.uploadPrepared(c,g,f,fetcher) } }, location: { protocol: 'https:' },
+        localStorage: { getItem: () => JSON.stringify(link) }, S: state, P: { machineKind: p => p.kind },
+        machine: () => m, base: () => 'bedwright-fixture', renderPrint: () => {}, bwToast: (msg) => toasts.push(msg),
+        confirm: text => { assert.match(text, /without starting a print/); return approved; } };
+      vm.createContext(ctx);
+      vm.runInContext(src.slice(src.indexOf('const BWPrintLink ='),src.indexOf('/* ---------------- Photo to 3D screen')) +
+        src.slice(src.indexOf('  async function sendToPrinter()'),src.indexOf('  async function saveLink(test)')),ctx);
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 0, 'cancelled confirmation');
+      approved = true;
+      state.gcodeProfileId = 'stale';
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 0, 'stale profile');
+      state.gcodeProfileId = m.id;
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 1); assert.match(toasts.at(-1), /Upload not confirmed/);
+      accepted = true;
+      await ctx.sendToPrinter(); assert.strictEqual(calls, 2); assert.match(toasts.at(-1), /Review it and start at the printer dashboard/);
+      assert.strictEqual(state.uploading, false);
+    }
+    assert.ok(!src.includes('Send to my printer and start') && !src.includes('Your printer is starting'));
+    assert.ok(src.includes('S.prep !== prepared') && src.includes('Make a relief or lithophane'));
+    const helper = fs.readFileSync(path.join(root,'js/bw-helper.js'),'utf8');
+    assert.ok(helper.includes('uploads the file for review only'));
   });
 
   await test('design hub has explicit original-print, engraving and source navigation', () => {

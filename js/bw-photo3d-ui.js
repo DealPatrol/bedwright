@@ -291,16 +291,10 @@ const BWPrintLink = (function () {
     if (!r.ok) throw new Error('The printer answered with error ' + r.status + (r.status === 403 || r.status === 401 ? '. Check the API key.' : '.'));
     return r.json();
   }
+  // Share the gallery's validated upload-only path. Never select or start a job.
   async function send(c, gcode, fileName) {
-    const u = base(c);
-    const fd = new FormData();
-    fd.append('file', new Blob([gcode], { type: 'text/plain' }), fileName);
-    let path;
-    if (c.type === 'moonraker') { path = '/server/files/upload'; fd.append('root', 'gcodes'); fd.append('print', 'true'); }
-    else { path = '/api/files/local'; fd.append('select', 'true'); fd.append('print', 'true'); }
-    const r = await fetch(u + path, { method: 'POST', body: fd, headers: c.key ? { 'X-Api-Key': c.key } : {} });
-    if (!r.ok) throw new Error('The printer did not take the file (error ' + r.status + ').');
-    return true;
+    if (!window.BWReadyLibrary) throw new Error('The upload tool is not loaded. Download G-code instead.');
+    return window.BWReadyLibrary.uploadPrepared(c, gcode, fileName);
   }
   return { get, set, test, send, blocked, base };
 })();
@@ -312,7 +306,7 @@ const BWPhotoUI = (function () {
     photo: null, photoName: 'photo', quality: 'standard', job: null, status: '', progress: 0,
     model: null, triCols: null, prep: null, quant: null, check: null, overhang: 0, source: null,
     opts: { heightMm: null, colors: null, stand: 'auto', flatBase: true, rotX: 0, rotY: 0, rotZ: 0 },
-    gcode: null, stats: null, busy: false, view: { yaw: 0.7, pitch: 0.45 }, preview: null, startedAt: 0
+    gcode: null, gcodeProfileId: null, stats: null, busy: false, uploading: false, view: { yaw: 0.7, pitch: 0.45 }, preview: null, startedAt: 0
   };
   const EMBER = { id: 'ember', brand: 'Autodesk', model: 'Ember', name: 'Autodesk Ember (resin)', bedX: 64, bedY: 40, bedZ: 134, colors: 1 };
 
@@ -348,12 +342,14 @@ const BWPhotoUI = (function () {
     return '' +
       '<div class="p3-hero"><div class="p3-kicker">New · Photo to 3D print</div>' +
       '<h2 class="p3-title">Snap a photo.<br><span>Print the real thing.</span></h2>' +
-      '<p class="p3-sub">Add one photo. Bedwright makes the 3D model, sizes it for your printer, gives it a flat base and splits the colours. You pick your machine and press print.</p>' +
+      '<p class="p3-sub">When cloud AI is connected, Bedwright can make a freestanding 3D model, size it for your printer and split the colours. Preview the result, then start on your printer.</p>' +
       '<ol class="p3-flow" id="p3Flow"><li>1 Photo</li><li>2 Model</li><li>3 Machine</li><li>4 Print</li></ol></div>' +
       '<div id="p3Demo"></div>' +
+      '<section class="p3-card"><h3>Make a real photo print for free</h3><p class="p3-lead">Turn your own photo into a relief plaque or backlit lithophane on this device. No account, AI tokens or cloud upload. This makes a flat-based print, not a freestanding AI model.</p><a class="p3-btn-light" href="#photo-print">Make a relief or lithophane</a></section>' +
       // step 1
       '<section class="p3-card" id="p3Step1"><h3><span class="p3-num">1</span>Add a photo</h3>' +
       '<p class="p3-lead">One object, filling most of the picture, on a plain background.</p>' +
+      '<p class="p3-mini">Cloud AI model generation sends your chosen photo to Bedwright and fal.ai when you request it. Local picture plaques and the free relief/lithophane tool do not upload your photo. <a href="/privacy/">Privacy details</a>.</p>' +
       '<label class="p3-drop" id="p3Drop" for="p3File"><span class="big">Take or choose a photo</span><span class="small">JPG, PNG or WEBP. Pets, toys, figures, vases and gifts work best.</span></label>' +
       '<input type="file" id="p3File" accept="image/*" style="display:none">' +
       '<div class="p3-seg" role="group" aria-label="Model quality">' +
@@ -389,7 +385,7 @@ const BWPhotoUI = (function () {
       // step 3
       '<section class="p3-card off" id="p3Step3"><h3><span class="p3-num">3</span>Your machine</h3>' +
       '<select id="p3Machine" aria-label="Your printer"></select><p class="p3-machine-note" id="p3MachineNote"></p>' +
-      '<details class="p3-edit" id="p3LinkBox"><summary>Print over Wi-Fi (OctoPrint or Klipper)</summary>' +
+      '<details class="p3-edit" id="p3LinkBox"><summary>Print over Wi-Fi (upload only, OctoPrint or Klipper)</summary>' +
       '<div class="p3-grid2"><div><label for="p3LinkType">Printer software</label><select id="p3LinkType"><option value="octoprint">OctoPrint</option><option value="moonraker">Klipper (Moonraker, Mainsail, Fluidd)</option></select></div>' +
       '<div><label for="p3LinkUrl">Printer address</label><input id="p3LinkUrl" placeholder="192.168.1.50" autocapitalize="off" autocorrect="off"></div></div>' +
       '<label for="p3LinkKey" style="margin-top:10px">API key (OctoPrint: Settings, API)</label><input id="p3LinkKey" autocapitalize="off" autocorrect="off">' +
@@ -416,6 +412,7 @@ const BWPhotoUI = (function () {
     const cfg = BWAccount.st.cfg;
     const demo = $('p3Demo');
     if (demo) updateHtml(demo, cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB works fully.</div>' : '');
+    if (demo) demo.innerHTML = cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB and making free local photo reliefs still work.</div>' : '';
     const has = !!S.prep;
     const working = !!S.job && !has;
     $('p3Step2').classList.toggle('off', !working && !has);
@@ -456,8 +453,8 @@ const BWPhotoUI = (function () {
     const notes = {
       bambu: 'You get a multi-colour 3MF. Open it in Bambu Studio or Bambu Handy, match the filaments to your AMS, and press Print.',
       resin: 'You get an STL and a job card. Slice it in Print Studio or at emberprinter.com, then send it to the Ember.',
-      klipper: 'Bedwright slices it here. Send it over Wi-Fi to Klipper, or download the G-code.',
-      fdm: 'Bedwright slices it here. Send it over Wi-Fi to OctoPrint, or download the G-code for a USB stick or SD card.'
+      klipper: 'Bedwright slices it here. Upload the file to Klipper for review, or download G-code. Start only at your printer dashboard.',
+      fdm: 'Bedwright slices it here. Upload the file to OctoPrint for review, or download G-code for a USB stick or SD card. Start at your printer.'
     };
     updateText($('p3MachineNote'), cur.bedX + ' × ' + cur.bedY + ' × ' + cur.bedZ + ' mm. ' + notes[kind]);
     $('p3LinkBox').style.display = (kind === 'fdm' || kind === 'klipper') ? 'block' : 'none';
@@ -518,7 +515,7 @@ const BWPhotoUI = (function () {
         const time = st.timeSec ? (typeof formatDuration === 'function' ? formatDuration(st.timeSec) : Math.round(st.timeSec / 60) + ' min') : '';
         const link = BWPrintLink.get();
         h += '<div class="p3-result"><b>Ready to print.</b> ' + (time ? 'About ' + time + '. ' : '') + (st.filamentM ? (+st.filamentM).toFixed(1) + ' m of filament. ' : '') + 'PLA at ' + (m.nozzleTemp || 200) + '°C, bed ' + (m.bedTemp || 60) + '°C.</div>';
-        if (link && link.url) h += '<button type="button" class="p3-btn-gold" onclick="BWPhotoUI.sendToPrinter()">Send to my printer and start</button>';
+        if (link && link.url) h += '<button type="button" class="p3-btn-gold" onclick="BWPhotoUI.sendToPrinter()"' + (S.uploading ? ' disabled' : '') + '>Upload to my printer (do not start)</button><p class="p3-mini">Review the file and start the print yourself at the printer dashboard.</p>';
         h += '<div class="p3-row2"><button type="button" class="p3-btn-light" onclick="BWPhotoUI.downloadGcode()">Download G-code</button><button type="button" class="p3-btn-light" onclick="BWPhotoUI.openInSlicer()">More slicer settings</button></div>';
         if (!link || !link.url) h += '<p class="p3-mini">To print without a USB stick, set up "Print over Wi-Fi" in step 3. USB from a phone: see the 3D Print tab for the Octo4a steps.</p>';
       }
@@ -885,9 +882,9 @@ const BWPhotoUI = (function () {
   let worker = null;
   function slice() {
     if (!S.prep || S.busy) return;
-    const m = machine();
+    const m = machine(), prepared = S.prep;
     if (typeof bwSliceOpt !== 'function') { bwToast('The slicer is not loaded.', true); return; }
-    S.busy = true; S.progress = 2; S.status = 'Starting the slicer…'; renderPrint();
+    S.gcode = null; S.gcodeProfileId = null; S.busy = true; S.progress = 2; S.status = 'Starting the slicer…'; renderPrint();
     if (worker) { try { worker.terminate(); } catch (_) {} }
     worker = new Worker('stl-slicer-worker.js');
     const small = S.prep.footprint && S.prep.footprint < 400 && !S.prep.stand;
@@ -895,9 +892,16 @@ const BWPhotoUI = (function () {
     const stl = P.toStl(S.prep, S.photoName);
     worker.onmessage = ev => {
       const d = ev.data || {};
+      if (S.prep !== prepared || machine().id !== m.id) {
+        S.busy = false; S.gcode = null; S.gcodeProfileId = null;
+        if (worker) { worker.terminate(); worker = null; }
+        if (S.prep) renderPrint();
+        bwToast('Model or printer changed. Slice again before uploading.', true);
+        return;
+      }
       if (d.type === 'parsed') worker.postMessage({ cmd: 'slice', opt });
       else if (d.type === 'progress') { S.progress = d.pct; S.status = d.stage; const b = $('p3SliceBar'), s = $('p3SliceStatus'); if (b) b.style.width = d.pct + '%'; if (s) s.textContent = d.stage; }
-      else if (d.type === 'sliced') { S.busy = false; S.gcode = d.gcode; S.stats = d.stats; renderPrint(); bwToast('Sliced for your ' + (m.model || m.name) + '.'); }
+      else if (d.type === 'sliced') { S.busy = false; S.gcode = d.gcode; S.gcodeProfileId = m.id; S.stats = d.stats; renderPrint(); bwToast('Sliced for your ' + (m.model || m.name) + '.'); }
       else if (d.type === 'error') { S.busy = false; renderPrint(); bwToast('Slicing stopped: ' + d.message, true); }
     };
     worker.onerror = () => { S.busy = false; renderPrint(); bwToast('The slicer stopped. The model may be too large for this phone. Download the 3MF instead.', true); };
@@ -906,16 +910,31 @@ const BWPhotoUI = (function () {
 
   async function sendToPrinter() {
     const link = BWPrintLink.get();
-    if (!S.gcode || !link) return;
-    if (BWPrintLink.blocked(link)) {
-      bwToast('Your browser will not send from this secure page to the printer at home. Download the G-code and upload it on the printer\'s own page, or use the Bedwright app.', true);
+    if (S.uploading || S.busy || !S.gcode || !link?.url) return;
+    const m = machine(), kind = P.machineKind(m);
+    if (S.gcodeProfileId !== m.id || (kind !== 'fdm' && kind !== 'klipper') ||
+        (link.type === 'moonraker' && kind !== 'klipper') || !['octoprint', 'moonraker'].includes(link.type)) {
+      bwToast('Select a matching printer and host, then slice again before uploading.', true);
       return;
     }
+    if (BWPrintLink.blocked(link)) {
+      bwToast('Your browser blocks this local HTTP connection. Download the G-code and upload it on your printer dashboard.', true);
+      return;
+    }
+    const filename = base() + '.gcode';
+    if (!confirm('Upload ' + filename + ' to your configured ' + link.type + ' host for ' + (m.name || m.model) + '? Verify the profile and host first. This uploads only, without starting a print.')) return;
+    S.uploading = true;
+    renderPrint();
     try {
-      bwToast('Sending to your printer…');
-      await BWPrintLink.send(link, S.gcode, base() + '.gcode');
-      bwToast('Sent. Your printer is starting. Watch the first layer.');
-    } catch (e) { bwToast('Could not reach the printer: ' + e.message, true); }
+      bwToast('Uploading the file only…');
+      await BWPrintLink.send(link, S.gcode, filename);
+      bwToast('Host accepted the file. Review it and start at the printer dashboard.');
+    } catch (e) {
+      bwToast('Upload not confirmed: ' + e.message + ' Check the printer dashboard before retrying.', true);
+    } finally {
+      S.uploading = false;
+      if (S.prep) renderPrint();
+    }
   }
 
   async function saveLink(test) {
@@ -924,13 +943,13 @@ const BWPhotoUI = (function () {
     BWPrintLink.set(c);
     const note = $('p3LinkNote');
     if (BWPrintLink.blocked(c)) {
-      note.textContent = 'Saved. Browsers block a secure site from talking to a printer at home, so on the web Bedwright downloads the G-code for you to upload on the printer page (' + BWPrintLink.base(c) + '). The Bedwright app can send it directly.';
+      note.textContent = 'Saved. Browsers block a secure site from talking to a printer at home, so on the web Bedwright downloads the G-code for you to upload on the printer page (' + BWPrintLink.base(c) + '). The Bedwright app can upload it without starting the print.';
       if (S.prep) renderPrint();
       return;
     }
     if (!test) { note.textContent = 'Saved.'; if (S.prep) renderPrint(); return; }
     note.textContent = 'Testing…';
-    try { await BWPrintLink.test(c); note.textContent = 'Connected. Bedwright can send prints to this printer.'; }
+    try { await BWPrintLink.test(c); note.textContent = 'Connected. Bedwright can upload files for you to review and start at the printer.'; }
     catch (e) { note.textContent = 'Could not connect: ' + e.message + ' Check the address and that the phone is on the same Wi-Fi. OctoPrint also needs CORS allowed in its API settings.'; }
     if (S.prep) renderPrint();
   }
