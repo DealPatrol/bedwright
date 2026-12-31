@@ -232,6 +232,109 @@ async function main() {
     assert.ok(html.includes('Import &amp; Slice STL / 3MF'));
   });
 
+  await test('Photo 3D preserves unchanged content and updates changed model output', () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-photo3d-ui.js'), 'utf8');
+    const elements = new Map();
+    function element(id) {
+      if (!elements.has(id)) {
+        const el = { writes: 0, style: {}, classList: { toggle() {} },
+          children: Array.from({ length: 4 }, () => ({})), options: [1],
+          querySelector() { return null; } };
+        Object.defineProperty(el, 'innerHTML', { set(v) { this.writes++; this.html = v; } });
+        elements.set(id, el);
+      }
+      return elements.get(id);
+    }
+    const frames = [];
+    const printer = { id: 'test', name: 'Test printer', bedX: 220, bedY: 220, bedZ: 250 };
+    const ctx = {
+      window: { BWPhoto3D: require('../js/bw-photo3d.js') },
+      document: { getElementById: element },
+      BWAccount: { st: { cfg: { demo: true } } },
+      BWPrintLink: { get() { return null; } },
+      bwPrinterProfile() { return printer; }, bwEsc: String,
+      localStorage: { getItem() { return null; } }, requestAnimationFrame(fn) { frames.push(fn); return 1; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(src.indexOf('const BWPhotoUI ='), src.indexOf('/* ---------------- Hook into')), ctx);
+    vm.runInContext('BWPhotoUI.render(); BWPhotoUI.show();', ctx);
+    assert.strictEqual(element('p3Demo').writes, 1, 'reopening must not replace unchanged demo DOM');
+    ctx.BWAccount.st.cfg.demo = false;
+    vm.runInContext('BWPhotoUI.render()', ctx);
+    assert.strictEqual(element('p3Demo').html, '');
+    vm.runInContext(`Object.assign(BWPhotoUI._S, {
+      prep: { size: { x: 20, y: 20, z: 30 }, notes: [], count: 12 },
+      quant: { k: 1, palette: ['#fff'] }
+    }); BWPhotoUI.render(); BWPhotoUI.show();`, ctx);
+    ['p3Chips', 'p3Swatches', 'p3Print'].forEach(id => assert.strictEqual(element(id).writes, 1, id));
+    vm.runInContext("BWPhotoUI._S.photoName = 'new model'; BWPhotoUI.render();", ctx);
+    assert.strictEqual(element('p3Print').writes, 2);
+    assert.ok(element('p3Print').html.includes('new model'));
+    assert.strictEqual(element('p3Chips').writes, 1);
+
+    // A hidden canvas keeps its pixels: reopening should reuse the frame, but
+    // geometry, camera and viewport changes must still redraw it.
+    while (frames.length) frames.shift()();
+    const canvas = element('p3Canvas');
+    canvas.offsetWidth = 320; canvas.offsetHeight = 240;
+    let paints = 0;
+    canvas.getContext = () => ({
+      clearRect() { paints++; }, beginPath() {}, ellipse() {}, fill() {},
+      moveTo() {}, lineTo() {}, closePath() {}
+    });
+    vm.runInContext('BWPhotoUI._S.preview = { count: 0, pos: [], col: [] }; BWPhotoUI.show();', ctx);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 1);
+    vm.runInContext('BWPhotoUI.show()', ctx);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 1, 'unchanged model should reuse the existing canvas bitmap');
+    vm.runInContext('BWPhotoUI._S.view.yaw += 0.1; BWPhotoUI.show()', ctx);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 2, 'camera change must redraw');
+    canvas.offsetWidth = 400;
+    vm.runInContext('BWPhotoUI.show()', ctx);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 3, 'resize must redraw');
+    vm.runInContext('BWPhotoUI._S.preview = { count: 0, pos: [], col: [] }; BWPhotoUI.show()', ctx);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 4, 'new geometry must redraw');
+
+    // Exercise visibility with the actual scheduler/paint path in a fresh UI.
+    let visibility, observed;
+    canvas.addEventListener = () => {};
+    const visibleCtx = Object.assign({}, ctx, {
+      window: {
+        BWPhoto3D: ctx.window.BWPhoto3D,
+        addEventListener() {},
+        IntersectionObserver: class {
+          constructor(callback) { visibility = callback; }
+          observe(el) { observed = el; }
+        }
+      }
+    });
+    vm.createContext(visibleCtx);
+    const uiSource = src.slice(src.indexOf('const BWPhotoUI ='), src.indexOf('/* ---------------- Hook into'));
+    // Bind the private view lifecycle without bootstrapping unrelated account APIs.
+    vm.runInContext(uiSource.replace('return { init, show,', 'return { bindView, init, show,'), visibleCtx);
+    vm.runInContext(`BWPhotoUI.bindView(); Object.assign(BWPhotoUI._S, {
+      prep: { size: { x: 20, y: 20, z: 30 }, notes: [], count: 12 },
+      quant: { k: 1, palette: ['#fff'] }, preview: { count: 0, pos: [], col: [] }
+    }); BWPhotoUI.show();`, visibleCtx);
+    assert.strictEqual(observed, canvas);
+    assert.strictEqual(frames.length, 0, 'off-screen model must not queue pre-paint work');
+    visibility([{ isIntersecting: true }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 5, 'entering the viewport paints the model');
+    visibility([{ isIntersecting: false }]);
+    vm.runInContext('BWPhotoUI._S.view.yaw += 0.2; BWPhotoUI.show()', visibleCtx);
+    assert.strictEqual(frames.length, 0, 'hidden camera changes stay pending');
+    visibility([{ isIntersecting: true }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 6, 're-entry paints the latest camera state');
+    visibility([{ isIntersecting: true }]);
+    visibility([{ isIntersecting: false }]);
+    while (frames.length) frames.shift()();
+    assert.strictEqual(paints, 6, 'queued frames must not paint after leaving the viewport');
   await test('Designs only builds the selected gallery and reuses unchanged results', async () => {
     const src = fs.readFileSync(path.join(root, 'js/bw-designs.js'), 'utf8');
     const nodes = new Map();

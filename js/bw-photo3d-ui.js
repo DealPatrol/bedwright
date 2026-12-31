@@ -395,9 +395,23 @@ const BWPhotoUI = (function () {
       '<section class="p3-card off" id="p3Step4"><h3><span class="p3-num">4</span>Print</h3><div id="p3Print"></div></section>';
   }
 
+  // Keep unchanged subtrees (and their focus/controls) when reopening the tab.
+  // Cache the source string rather than comparing browser-normalized innerHTML.
+  const renderedHtml = new WeakMap();
+  function updateHtml(el, html) {
+    if (renderedHtml.get(el) === html) return;
+    el.innerHTML = html;
+    renderedHtml.set(el, html);
+  }
+
+  function updateText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   function render() {
     const cfg = BWAccount.st.cfg;
     const demo = $('p3Demo');
+    if (demo) updateHtml(demo, cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB works fully.</div>' : '');
     if (demo) demo.innerHTML = cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB and making free local photo reliefs still work.</div>' : '';
     const has = !!S.prep;
     const working = !!S.job && !has;
@@ -412,16 +426,16 @@ const BWPhotoUI = (function () {
     $('p3Make').disabled = (!S.photo && !demoMode) || working;
     const unlimited = BWAccount.st.wallet?.unlimited === true;
     const cost = unlimited ? 0 : P.PRICING.quality[S.quality].tokens;
-    $('p3Make').textContent = working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : unlimited ? 'Make my 3D model · unlimited' : 'Make my 3D model · ' + cost + ' tokens');
+    updateText($('p3Make'), working ? 'Making your model…' : (demoMode ? (S.photo ? 'Make my 3D model (demo)' : 'Try it with the sample model') : unlimited ? 'Make my 3D model · unlimited' : 'Make my 3D model · ' + cost + ' tokens'));
     $('p3Plaque').style.display = S.photo && !working ? 'block' : 'none';
     $('p3PlaqueNote').style.display = S.photo && !working ? 'block' : 'none';
     for (const [id, key] of [['p3QStd','standard'],['p3QDet','detailed']]) {
       const note = $(id)?.querySelector('small');
-      if (note) note.textContent = unlimited ? 'Owner access' : P.PRICING.quality[key].tokens + ' tokens';
+      if (note) updateText(note, unlimited ? 'Owner access' : P.PRICING.quality[key].tokens + ' tokens');
     }
     $('p3QStd').className = S.quality === 'standard' ? 'on' : '';
     $('p3QDet').className = S.quality === 'detailed' ? 'on' : '';
-    $('p3QNote').textContent = P.PRICING.quality[S.quality].note;
+    updateText($('p3QNote'), P.PRICING.quality[S.quality].note);
     $('p3Working').style.display = working ? 'block' : 'none';
     $('p3Ready').style.display = has ? 'block' : 'none';
     renderMachine();
@@ -442,7 +456,7 @@ const BWPhotoUI = (function () {
       klipper: 'Bedwright slices it here. Upload the file to Klipper for review, or download G-code. Start only at your printer dashboard.',
       fdm: 'Bedwright slices it here. Upload the file to OctoPrint for review, or download G-code for a USB stick or SD card. Start at your printer.'
     };
-    $('p3MachineNote').textContent = cur.bedX + ' × ' + cur.bedY + ' × ' + cur.bedZ + ' mm. ' + notes[kind];
+    updateText($('p3MachineNote'), cur.bedX + ' × ' + cur.bedY + ' × ' + cur.bedZ + ' mm. ' + notes[kind]);
     $('p3LinkBox').style.display = (kind === 'fdm' || kind === 'klipper') ? 'block' : 'none';
     const link = BWPrintLink.get();
     if (link && !$('p3LinkUrl').value) { $('p3LinkType').value = link.type; $('p3LinkUrl').value = link.url; $('p3LinkKey').value = link.key || ''; }
@@ -464,10 +478,10 @@ const BWPhotoUI = (function () {
     else if (S.check && S.check.watertight === false) chips.push('<span class="p3-chip warn">' + S.check.openEdges + ' small gaps (slicers close these)</span>');
     if (S.overhang > 0.12) chips.push('<span class="p3-chip warn">Needs supports</span>');
     p.notes.forEach(n => { if (/smaller/.test(n)) chips.push('<span class="p3-chip warn">' + bwEsc(n) + '</span>'); });
-    $('p3Chips').innerHTML = chips.join('');
-    $('p3Swatches').innerHTML = S.quant.k > 1 ? S.quant.palette.map((c, i) => '<span class="p3-sw"><i style="background:' + c + '"></i>Filament ' + (i + 1) + '</span>').join('') : '';
+    updateHtml($('p3Chips'), chips.join(''));
+    updateHtml($('p3Swatches'), S.quant.k > 1 ? S.quant.palette.map((c, i) => '<span class="p3-sw"><i style="background:' + c + '"></i>Filament ' + (i + 1) + '</span>').join('') : '');
     $('p3H').value = Math.round(p.plaque ? Math.max(p.size.x, p.size.y) : p.size.z);
-    $('p3HLabel').textContent = p.plaque ? 'Width (mm)' : 'Height (mm)';
+    updateText($('p3HLabel'), p.plaque ? 'Width (mm)' : 'Height (mm)');
     ['p3StandBox', 'p3FlatBox', 'p3RotBox'].forEach(id => { $(id).style.display = p.plaque ? 'none' : ''; });
     $('p3C').value = String(S.quant.k);
     $('p3Stand').value = S.opts.stand;
@@ -507,7 +521,7 @@ const BWPhotoUI = (function () {
       }
       h += '<div class="p3-row2"><button type="button" class="p3-btn-light" onclick="BWPhotoUI.download3mf()">Download 3MF</button><button type="button" class="p3-btn-light" onclick="BWPhotoUI.saveToFiles()">Save to My files</button></div>';
     }
-    $('p3Print').innerHTML = h + '<p class="p3-mini" style="margin-top:10px">' + name + ' · ' + S.prep.count.toLocaleString() + ' triangles. Check the first layer, and stay near the printer for the first few minutes.</p>';
+    updateHtml($('p3Print'), h + '<p class="p3-mini" style="margin-top:10px">' + name + ' · ' + S.prep.count.toLocaleString() + ' triangles. Check the first layer, and stay near the printer for the first few minutes.</p>');
   }
 
   /* ----- step 1: photo ----- */
@@ -747,16 +761,24 @@ const BWPhotoUI = (function () {
   }
 
   /* ----- preview ----- */
-  let raf = 0;
+  let raf = 0, paintedFrame = null;
+  // The model is below the photo picker. A requestAnimationFrame still runs
+  // before the next paint, so drawing an off-screen mesh there delays tab UI.
+  let previewVisible = !('IntersectionObserver' in window);
   function draw() {
-    if (raf) return;
+    if (raf || !previewVisible) return;
     raf = requestAnimationFrame(() => { raf = 0; paint(); });
   }
   function paint() {
     const cv = $('p3Canvas'), pv = S.preview;
-    if (!cv || !pv || !cv.offsetWidth) return;
+    if (!previewVisible || !cv || !pv || !cv.offsetWidth) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(cv.offsetWidth * dpr), H = Math.round(cv.offsetHeight * dpr);
+    // Hiding a canvas preserves its bitmap. Do not reproject, sort and paint
+    // every triangle just because the user returns to an unchanged model.
+    if (paintedFrame && paintedFrame.preview === pv && paintedFrame.prep === S.prep &&
+        paintedFrame.yaw === S.view.yaw && paintedFrame.pitch === S.view.pitch &&
+        cv.width === W && cv.height === H) return;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
@@ -801,9 +823,17 @@ const BWPhotoUI = (function () {
       g.moveTo(proj[t * 6], proj[t * 6 + 1]); g.lineTo(proj[t * 6 + 2], proj[t * 6 + 3]); g.lineTo(proj[t * 6 + 4], proj[t * 6 + 5]);
       g.closePath(); g.fill();
     }
+    paintedFrame = { preview: pv, prep: S.prep, yaw: S.view.yaw, pitch: S.view.pitch };
   }
   function bindView() {
     const cv = $('p3Canvas');
+    if ('IntersectionObserver' in window) {
+      new window.IntersectionObserver(entries => {
+        previewVisible = entries.some(entry => entry.isIntersecting);
+        // Render the latest state, not the state at the time it was hidden.
+        if (previewVisible) draw();
+      }, { rootMargin: '100px' }).observe(cv);
+    }
     let drag = null;
     cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: S.view.yaw, pitch: S.view.pitch }; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', e => {
@@ -949,9 +979,10 @@ const BWPhotoUI = (function () {
   /* ----- tab ----- */
   function show() {
     ['laserSection', 'printSection', 'generatorsSection', 'filesSection', 'designsSection', 'laserSafety'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    // Update while still hidden so tab entry reveals only the final state.
+    render();
     $('photoSection').style.display = 'block';
     if (typeof bwSyncTabs === 'function') bwSyncTabs('photo');
-    render();
     draw();
   }
 
