@@ -33,7 +33,8 @@ Phone-friendly workshop tool for common lasers and 3D printers. Free local tools
 - In-browser slicer for **STL and 3MF**. Bed size, nozzle, temps, start/end G-code and firmware flavor come from the profile.
 - **Automatic supports** in the slicer: None, Touching build plate (picked automatically when overhangs are found) or Everywhere, with an overhang angle (default 50°). Supports are sparse lines (~15%) with a 0.7 mm XY gap and a one-layer Z gap, shown in purple in the layer preview, and their filament is included in the estimates.
 - **Multiple models on the bed**: add more STL/3MF files, duplicate the selected model a chosen number of times, remove a model, and tap **Auto-arrange** to pack them on the bed with a 5 mm gap. All models slice together into one G-code; if they do not fit, Bedwright says so.
-- 35 original Ready to print models (30 added coasters, organizers, cups, dishes and label blanks; generated locally), name-keychain generator, Ember resin job cards.
+- **481 original ready-to-print models** (122 designs, most in several sizes): Gridfinity-compatible bins and baseplates, bento boxes, vases, planters, phone stands, hooks, battery and tool holders, game accessories, ornaments, cutters and printer tests. Pick a size, tap the picture, download. Generated on the device by `js/bw-build-library.js` and `js/bw-ready-library.js`; nothing is copied from other creators' models. After changing a build, run `node scripts/render-builds.js` to redraw `img/builds/`.
+- Name-keychain generator and Ember resin job cards.
 - **Generators** hub: keychain/nameplate, QR plaque, cable tags, organizer box, cookie cutter/stencil, and photo lithophane. Each builder is client-side and can download STL (plus SVG/DXF where it applies) or send the file straight into the slicer or laser workspace.
 
 ## Live app

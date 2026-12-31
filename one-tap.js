@@ -585,7 +585,7 @@ const BW_READY_PRINTS = [
   { id: 'heart-tag', name: 'Heart Keychain Tag', desc: 'Flat heart tag, 3 mm thick, with a key ring loop. About 45 × 40 mm.',
     build() { const ring = bwRing(6, 20, 6, 2.8); const heart = bwShapeHeart(36, 34, 120).map(p => [p[0] + 9, p[1] + 3]); return bwBuildPlateStl('heart tag', { outer: heart, holes: [] }, [], 3, 0.8, ring); } },
   { id: 'star-tag', name: 'Star Keychain Tag', desc: 'Flat star tag with a key ring loop. About 50 × 42 mm.',
-    build() { const ring = bwRing(9.3, 21, 5.5, 2.6); const star = bwShapeStar(30, 21, 21, 9); return bwBuildPlateStl('star tag', { outer: star, holes: [] }, [], 3, 0.8, ring); } },
+    build() { const ring = bwRing(8.5, 27.4, 5.5, 2.6); const star = bwShapeStar(30, 21, 21, 9); return bwBuildPlateStl('star tag', { outer: star, holes: [] }, [], 3, 0.8, ring); } },
   { id: 'hex-tag', name: 'Hexagon Tag', desc: 'Flat hexagon tag with a key ring loop. About 52 × 40 mm.',
     build() { const ring = bwRing(7.2, 20, 5.5, 2.6); const hex = bwShapeHex(30, 20, 21); return bwBuildPlateStl('hex tag', { outer: hex, holes: [] }, [], 3, 0.8, ring); } },
   { id: 'round-tag', name: 'Round Tag', desc: 'Round tag with a hole for a key ring. 40 mm across, 3 mm thick.',
@@ -600,26 +600,12 @@ const BW_READY_PRINTS = [
     } }
 ];
 
-// The ring is a separate outline that overlaps the plate; the slicer joins overlapping outlines per layer.
-// Implemented by merging ring into plate via union is not needed if the ring overlaps: instead add ring as
-// raised? No: build ring as its own solid of the same thickness, exported in the same STL. The slicer unions
-// the layer outlines, so overlapping solids print as one piece.
+// Tags with a key ring are built as one joined outline. Two overlapping solids would not work:
+// the slicer cancels the area where they overlap, which leaves the ring barely attached.
 const _bwBuildPlateStl = bwBuildPlateStl;
 bwBuildPlateStl = function(name, plate, raised, t, rh, ring) {
-  const a = _bwBuildPlateStl(name, plate, raised, t, rh);
-  if (!ring) return a;
-  const b = _bwBuildPlateStl(name + ' ring', { outer: ring.outer, holes: [ring.hole] }, [], t, 0);
-  return bwMergeStl(a, b);
+  return ring ? BWBuildLibrary.ringPlate(name, plate.outer, ring, t) : _bwBuildPlateStl(name, plate, raised, t, rh);
 };
-function bwMergeStl(a, b) {
-  const na = new DataView(a).getUint32(80, true), nb = new DataView(b).getUint32(80, true);
-  const out = new ArrayBuffer(84 + (na + nb) * 50);
-  new Uint8Array(out, 0, 80).set(new Uint8Array(a, 0, 80));
-  new DataView(out).setUint32(80, na + nb, true);
-  new Uint8Array(out, 84, na * 50).set(new Uint8Array(a, 84, na * 50));
-  new Uint8Array(out, 84 + na * 50, nb * 50).set(new Uint8Array(b, 84, nb * 50));
-  return out;
-}
 
 function bwThumbSvg(model) {
   // simple outline drawing of the model's plate for the card
@@ -632,12 +618,14 @@ function bwPoly(pts, fill, stroke) {
 BW_READY_PRINTS.forEach(m => {
   const tf = (pts, s, dx, dy) => pts.map(p => [p[0] * s + dx, 70 - (p[1] * s + dy)]);
   if (m.id === 'heart-tag') m.thumb = [bwPoly(tf(bwShapeCircle(6, 20, 6, 32), 1.3, 8, 8), '#e8d3a6'), bwPoly(tf(bwShapeCircle(6, 20, 2.8, 24), 1.3, 8, 8), '#f3efe8'), bwPoly(tf(bwShapeHeart(36, 34, 60).map(p => [p[0] + 9, p[1] + 3]), 1.3, 8, 8), '#d98c8c', '#8a3b3b')];
-  if (m.id === 'star-tag') m.thumb = [bwPoly(tf(bwShapeCircle(9.3, 21, 5.5, 32), 1.3, 6, 8), '#e8d3a6'), bwPoly(tf(bwShapeCircle(9.3, 21, 2.6, 24), 1.3, 6, 8), '#f3efe8'), bwPoly(tf(bwShapeStar(30, 21, 21, 9), 1.3, 6, 8), '#e0c060', '#7a5a22')];
+  if (m.id === 'star-tag') m.thumb = [bwPoly(tf(bwShapeCircle(8.5, 27.4, 5.5, 32), 1.3, 6, 8), '#e8d3a6'), bwPoly(tf(bwShapeCircle(8.5, 27.4, 2.6, 24), 1.3, 6, 8), '#f3efe8'), bwPoly(tf(bwShapeStar(30, 21, 21, 9), 1.3, 6, 8), '#e0c060', '#7a5a22')];
   if (m.id === 'hex-tag') m.thumb = [bwPoly(tf(bwShapeCircle(7.2, 20, 5.5, 32), 1.3, 8, 8), '#e8d3a6'), bwPoly(tf(bwShapeCircle(7.2, 20, 2.6, 24), 1.3, 8, 8), '#f3efe8'), bwPoly(tf(bwShapeHex(30, 20, 21), 1.3, 8, 8), '#8fb3c9', '#34566b')];
   if (m.id === 'round-tag') m.thumb = [bwPoly(tf(bwShapeCircle(20, 20, 20, 60), 1.3, 22, 8), '#a9c49a', '#3f5c34'), bwPoly(tf(bwShapeCircle(20, 35, 2.6, 24), 1.3, 22, 8), '#f3efe8')];
   if (m.id === 'name-plate') m.thumb = [bwPoly(tf(bwShapeRoundedRect(60, 24, 5, 6), 1.3, 10, 19), '#c9a15a'), bwPoly(tf(bwShapeCircle(6, 12, 2.6, 24), 1.3, 10, 19), '#f3efe8'), '<text x="52" y="40" font-size="11" font-weight="bold" text-anchor="middle" fill="#4a3510">MAKER</text>'];
 });
 
+BW_READY_PRINTS.forEach(m => { m.category = 'Gifts & holidays'; });
+if (typeof BWBuildLibrary !== 'undefined') BW_READY_PRINTS.unshift(...BWBuildLibrary.entries);
 if (typeof BWReadyLibrary !== 'undefined') BW_READY_PRINTS.push(...BWReadyLibrary.entries);
 
 // ---------- Ender one-tap slicing with its own worker (does not disturb My files) ----------
@@ -685,19 +673,16 @@ function bwSliceBuffer(buf, opt) {
 function bwRenderReadyPrints() {
   const grid = document.getElementById('enderReadyGrid');
   if (!grid) return;
-  grid.innerHTML = '';
-  const query = (document.getElementById('enderReadySearch')?.value || '').trim().toLowerCase();
-  BW_READY_PRINTS.filter(m => query.split(/\s+/).every(term => (m.name+' '+(m.category||'')+' '+m.desc).toLowerCase().includes(term))).forEach(m => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'photo-card' + (OT_PRINT.model === m ? ' active' : '');
-    card.dataset.ready = m.id;
-    card.setAttribute('aria-label', m.name + '. Tap to slice for the selected printer');
-    card.innerHTML = bwThumbSvg(m) + '<div class="label">' + m.name + '</div><div class="tap-hint">Tap to slice</div><div class="settings-badge">PLA</div>';
-    card.onclick = () => bwOnReadyPrintTap(m);
-    grid.appendChild(card);
-  });
+  const query = document.getElementById('enderReadySearch')?.value || '';
+  const L = BWBuildLibrary;
+  L.chips(document.getElementById('enderReadyCats'), BW_READY_PRINTS, BW_READY_VIEW.cat, c => { BW_READY_VIEW.cat = c; BW_READY_VIEW.limit = 12; bwRenderReadyPrints(); });
+  const r = L.gallery({ grid, models: L.filter(BW_READY_PRINTS, query, BW_READY_VIEW.cat), query, limit: BW_READY_VIEW.limit, active: OT_PRINT.model, thumb: bwThumbSvg, onTap: bwOnReadyPrintTap });
+  const more = document.getElementById('enderReadyMore');
+  if (more) more.style.display = r.shown < r.builds ? 'block' : 'none';
+  const count = document.getElementById('enderReadyCount');
+  if (count) count.textContent = r.builds ? 'Showing ' + r.shown + ' of ' + r.builds + ' designs.' : 'No matching designs. Try another word.';
 }
+const BW_READY_VIEW = { cat: 'All', limit: 12 };
 
 function bwReadyDrawLayer(index) {
   const L=OT_PRINT.layers?.[Number(index)], cv=document.getElementById('enderTapCanvas');
@@ -841,5 +826,6 @@ function bwOnEnderModelTap(m) {
 bwDeviceSetup();
 bwRenderReadyPrints();
 document.getElementById('enderTapLayer')?.addEventListener('input',e=>bwReadyDrawLayer(e.target.value));
-document.getElementById('enderReadySearch')?.addEventListener('input', bwRenderReadyPrints);
+document.getElementById('enderReadySearch')?.addEventListener('input', () => { BW_READY_VIEW.limit = 12; bwRenderReadyPrints(); });
+document.getElementById('enderReadyMore')?.addEventListener('click', () => { BW_READY_VIEW.limit += 24; bwRenderReadyPrints(); });
 bwSetPrintStlButton(false);

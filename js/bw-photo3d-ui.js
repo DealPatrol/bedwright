@@ -411,8 +411,7 @@ const BWPhotoUI = (function () {
   function render() {
     const cfg = BWAccount.st.cfg;
     const demo = $('p3Demo');
-    if (demo) updateHtml(demo, cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB works fully.</div>' : '');
-    if (demo) demo.innerHTML = cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB and making free local photo reliefs still work.</div>' : '';
+    if (demo) updateHtml(demo, cfg && cfg.demo ? '<div class="p3-demo"><b>Demo mode.</b> The AI model service is not switched on for this site yet, so "Make my 3D model" shows a sample snowman so you can try the rest of the steps. Opening your own STL, OBJ or GLB and making free local photo reliefs still work.</div>' : '');
     const has = !!S.prep;
     const working = !!S.job && !has;
     $('p3Step2').classList.toggle('off', !working && !has);

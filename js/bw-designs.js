@@ -163,22 +163,20 @@ function bwDzReadyRender() {
   const machineNote = prof ? 'Selected filament printer: ' + prof.name : 'Select your filament printer on the Print tab.';
   const machineEl = document.getElementById('dzPrintMachine');
   if (machineEl.textContent !== machineNote) machineEl.textContent = machineNote;
-  const previous = BW_DZ.renderedPrint;
-  if (previous && previous.models === BW_READY_PRINTS && previous.length === BW_READY_PRINTS.length && previous.query === BW_DZ.query) return;
-  const query = BW_DZ.query.toLowerCase().split(/\s+/).filter(Boolean);
-  const models = BW_READY_PRINTS.filter(m => query.every(w => (m.name+' '+(m.category||'')+' '+m.desc).toLowerCase().includes(w)));
+  const L = BWBuildLibrary, cat = BW_DZ.readyCat || 'All', limit = BW_DZ.readyLimit || 24;
+  const key = [BW_READY_PRINTS.length, BW_DZ.query, cat, limit].join('|');
+  if (BW_DZ.renderedPrint === key) return;
   const count = document.getElementById('dzReadyCount');
   if (count) count.textContent = BW_READY_PRINTS.length + ' original 3D models';
-  grid.replaceChildren();
-  for(const m of models) {
-    const card = document.createElement('button');
-    card.className='photo-card'; card.type='button'; card.dataset.readyDesign=m.id;
-    card.innerHTML=bwThumbSvg(m)+'<div class="label">'+bwDzEsc(m.name)+'</div><div class="tap-hint">Prepare print</div>';
-    card.addEventListener('click', () => { setPrinter('ender'); setMode('print'); bwOnReadyPrintTap(m); });
-    grid.appendChild(card);
-  }
-  document.getElementById('dzPrintEmpty').textContent=models.length?models.length+' original models': 'No matching original models. Browse more models or try another search.';
-  BW_DZ.renderedPrint = { models: BW_READY_PRINTS, length: BW_READY_PRINTS.length, query: BW_DZ.query };
+  L.chips(document.getElementById('dzPrintCats'), BW_READY_PRINTS, cat, c => { BW_DZ.readyCat = c; BW_DZ.readyLimit = 24; bwDzReadyRender(); }, document);
+  const models = L.filter(BW_READY_PRINTS, BW_DZ.query, cat);
+  const r = L.gallery({ doc: document, grid, models, query: BW_DZ.query, limit, thumb: bwThumbSvg,
+    onTap: m => { setPrinter('ender'); setMode('print'); bwOnReadyPrintTap(m); } });
+  document.getElementById('dzPrintMore').style.display = r.shown < r.builds ? 'block' : 'none';
+  document.getElementById('dzPrintEmpty').textContent = r.builds
+    ? 'Showing ' + r.shown + ' of ' + r.builds + ' designs (' + models.length + ' sizes and styles).'
+    : 'No matching original models. Browse more models or try another search.';
+  BW_DZ.renderedPrint = key;
 }
 function bwDzSwitchKind(kind) {
   BW_DZ.kind=kind;
@@ -188,7 +186,7 @@ function bwDzSwitchKind(kind) {
   ['Art','Print','More'].forEach(k=>document.getElementById('dz'+k+'Pane').style.display=k.toLowerCase()===kind?'block':'none');
   const search=document.getElementById('dzSearch');
   search.disabled=kind==='more';
-  search.placeholder=kind==='print'?'Search model: tray, coaster, cup, tag…':'Search artwork: dog, deer, rose, tractor…';
+  search.placeholder=kind==='print'?'Search model: bento, gridfinity, vase, hook…':'Search artwork: dog, deer, rose, tractor…';
   document.querySelectorAll('.dz-style').forEach(el=>el.style.display=kind==='art'?'':'none');
   if(kind==='print') bwDzReadyRender(); else if(kind==='art') bwDzRender();
 }
@@ -406,9 +404,15 @@ function bwDzRoute(h) {
   const search = document.getElementById('dzSearch');
   if (search) search.addEventListener('input', () => {
     clearTimeout(t);
-    t = setTimeout(() => { BW_DZ.query = search.value.trim(); BW_DZ.page = 1; if(BW_DZ.kind==='print') bwDzReadyRender(); else if(BW_DZ.kind==='art') bwDzRender(); }, 150);
+    t = setTimeout(() => { BW_DZ.query = search.value.trim(); BW_DZ.page = 1; BW_DZ.readyLimit = 24; if(BW_DZ.kind==='print') bwDzReadyRender(); else if(BW_DZ.kind==='art') bwDzRender(); }, 150);
   });
   document.querySelectorAll('.dz-kind').forEach(b=> b.addEventListener('click',()=>bwDzSwitchKind(b.dataset.kind)));
+  document.getElementById('dzPrintMore')?.addEventListener('click', () => { BW_DZ.readyLimit = (BW_DZ.readyLimit || 24) + 24; bwDzReadyRender(); });
+  // One search word, opened on each model site. The sites serve their own files under their own licences.
+  document.getElementById('dzOutside')?.addEventListener('input', ev => {
+    const q = encodeURIComponent(ev.target.value.trim());
+    document.querySelectorAll('#dzMorePane a[data-search]').forEach(a => { a.href = q ? a.dataset.search.replace('{q}', q) : a.dataset.home; });
+  });
   document.getElementById('dzImportModel')?.addEventListener('click',()=>{setPrinter('ender');setMode('print');openEnderStlPicker();});
   document.getElementById('dzImportArt')?.addEventListener('click',()=>document.getElementById('dzArtInput').click());
   document.getElementById('dzArtInput')?.addEventListener('change',ev=>{
