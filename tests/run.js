@@ -335,6 +335,8 @@ async function main() {
     visibility([{ isIntersecting: false }]);
     while (frames.length) frames.shift()();
     assert.strictEqual(paints, 6, 'queued frames must not paint after leaving the viewport');
+  });
+
   await test('Designs only builds the selected gallery and reuses unchanged results', async () => {
     const src = fs.readFileSync(path.join(root, 'js/bw-designs.js'), 'utf8');
     const nodes = new Map();
@@ -774,6 +776,38 @@ async function main() {
     assert.ok(plaque.parts.some(p => p.name === 'Constellations'));
     const raised = generators.build('stars', { sky, style: 'raised', sizeMm: 120 }, { font });
     assert.ok(raised.parts.some(p => p.name === 'Stars'));
+  });
+
+  await test('star lampshade panels are closed solids that fit the bed and show the message', () => {
+    const sky = loadJson('data/sky.json');
+    const base = { sky, style: 'lamp', lat: 34.17, lon: -86.84, utcMs: Date.UTC(2025, 4, 25, 3, 27), title: 'Our First Date', subtitle: 'Cullman, AL · May 24, 2025', bedX: 220, bedY: 220 };
+    [{}, { bottomMm: 200, topMm: 200, heightMm: 180 }, { bottomMm: 400, topMm: 250, heightMm: 240, maxMag: 5.8 }, { title: '', subtitle: '', holeMm: 42, dropMm: 90 }].forEach(o => {
+      const all = generators.build('stars', Object.assign({}, base, o), {});
+      assert.ok(all.lamp.info.stars > 150, 'full sky, got ' + all.lamp.info.stars);
+      assert.ok(meshLib.manifoldReport(all.mesh).watertight, 'whole shade is watertight');
+      all.lamp.pieces.forEach(piece => {
+        const r = generators.build('stars', Object.assign({}, base, o, { piece }), {});
+        assert.ok(meshLib.manifoldReport(r.mesh).watertight, 'piece ' + piece + ' is watertight');
+        assert.ok(piece === 'holder' && o.bottomMm === 400 || meshLib.fitOnBed(r.bounds.w, r.bounds.d, 220, 220).fits, 'piece ' + piece + ' fits: ' + r.bounds.w.toFixed(0) + ' x ' + r.bounds.d.toFixed(0));
+      });
+    });
+  });
+
+  await test('place search falls back to the town when a business is not on the map', async () => {
+    const src = fs.readFileSync(path.join(root, 'js/bw-maps-ui.js'), 'utf8');
+    const asked = [];
+    const towns = { Cullman: [{ addresstype: 'town', display_name: 'Cullman, Cullman County, Alabama, United States', lat: '34.1748', lon: '-86.8436' }], 'Good Hope': [{ addresstype: 'village', display_name: 'Good Hope, Cullman County, Alabama, United States', lat: '34.116', lon: '-86.863' }] };
+    const ctx = { window: {}, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null }, setTimeout: f => f(), URL, encodeURIComponent,
+      fetch: async u => { asked.push(u); const c = new URL(u).searchParams.get('city'); return { ok: true, json: async () => (c && towns[c]) || [] }; } };
+    vm.createContext(ctx); vm.runInContext(src, ctx);
+    const ui = ctx.window.BWMapsUI;
+    for (const q of ['Waffle House Cullman Alabama', 'waffle house, Cullman, AL 35055']) {
+      const r = await ui.geocode(q);
+      assert.strictEqual(r.name, 'Cullman, Alabama'); assert.strictEqual(r.missing.toLowerCase(), 'waffle house');
+    }
+    assert.strictEqual((await ui.geocode('Waffle House Good Hope Alabama')).name, 'Good Hope, Alabama');
+    await assert.rejects(ui.geocode('Nowhereville Alabama'), /No place found/);
+    assert.strictEqual(ui.splitUsState('Diner Charleston West Virginia').state, 'West Virginia');
   });
 
   await test('premium map pages, data files and deep links are wired in', () => {

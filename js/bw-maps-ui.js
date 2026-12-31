@@ -54,7 +54,10 @@ var BWMapsUI = window.BWMapsUI = (function () {
         const bb = r.boundingbox ? r.boundingbox.map(parseFloat) : null;
         return { lat: parseFloat(r.lat), lon: parseFloat(r.lon), name: shortName(r.display_name), full: r.display_name, bbox: bb ? { lat1: bb[0], lat2: bb[1], lon1: bb[2], lon2: bb[3] } : null };
       }
-      throw new Error('No place found for "' + q + '". Try adding the state or country.');
+      // OpenStreetMap is missing many shops and restaurants, so use the town they are in and say so.
+      const town = await townFor(q);
+      if (town) return town;
+      throw new Error('No place found for "' + q + '". Try a street address, or add the state or country.');
     }
     // Fallback: Photon (also OpenStreetMap data).
     const r2 = await fetch('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(q));
@@ -65,6 +68,30 @@ var BWMapsUI = window.BWMapsUI = (function () {
     const pr = f.properties || {};
     const name = [pr.name, pr.state || pr.country].filter(Boolean).join(', ');
     return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name, bbox: null };
+  }
+
+  // "Waffle House Cullman Alabama" -> { state: 'Alabama', rest: ['Waffle', 'House', 'Cullman'] }
+  function splitUsState(q) {
+    const s = String(q).replace(/,/g, ' ').replace(/\s+/g, ' ').trim().replace(/ (USA|US|United States)$/i, '').replace(/ \d{5}(-\d{4})?$/, '');
+    const names = Object.keys(STATE_ABBR).sort((a, b) => b.length - a.length);   // West Virginia before Virginia
+    for (const n of names) for (const end of [n, STATE_ABBR[n]]) {
+      if (s.toLowerCase().endsWith(' ' + end.toLowerCase())) return { state: n, rest: s.slice(0, -end.length).trim().split(' ') };
+    }
+    return null;
+  }
+  async function townFor(q) {
+    const sp = splitUsState(q);
+    if (!sp || sp.rest.length < 2) return null;
+    // Longest town name first, so "Good Hope" is not read as "Hope". Nominatim allows one request a second.
+    for (let n = Math.min(3, sp.rest.length - 1); n >= 1; n--) {
+      await new Promise(r => setTimeout(r, 1100));
+      const city = sp.rest.slice(-n).join(' ');
+      const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=us&state=' + encodeURIComponent(sp.state) + '&city=' + encodeURIComponent(city), { headers: { Accept: 'application/json' } }).catch(() => null);
+      if (!res || !res.ok) return null;
+      const t = (await res.json()).find(x => ['city', 'town', 'village', 'hamlet', 'municipality'].includes(x.addresstype));
+      if (t) return { lat: parseFloat(t.lat), lon: parseFloat(t.lon), name: shortName(t.display_name), bbox: null, missing: sp.rest.slice(0, -n).join(' ') };
+    }
+    return null;
   }
 
   async function search(id) {
@@ -91,6 +118,8 @@ var BWMapsUI = window.BWMapsUI = (function () {
         autoStarSubtitle();
         if (typeof bwGenRebuild === 'function') bwGenRebuild();
       }
+      if (pl.missing) setNote(pre + 'Found', '"' + pl.missing + '" is not on the free map, so this uses ' + pl.name + '. ' +
+        (id === 'stars' ? 'The stars look the same from anywhere in town.' : 'For the exact spot, type its street address.'), 'warn');
     } catch (e) {
       setNote(pre + 'Found', e.message || String(e), 'err');
     }
@@ -395,7 +424,9 @@ var BWMapsUI = window.BWMapsUI = (function () {
       return {
         sky: S.sky, lat: numv('genStLat', DEFAULTS.stars.lat), lon: numv('genStLon', DEFAULTS.stars.lon), utcMs: starUtcMs(),
         sizeMm: numv('genStSize', 140), baseMm: numv('genStBase', 2.4), style: val('genStStyle', 'holes'),
-        maxMag: numv('genStMag', 4.6), lines: !!val('genStLines', true), title: val('genStTitle', ''), subtitle: val('genStSub', '')
+        maxMag: numv('genStMag', 4.6), lines: !!val('genStLines', true), title: val('genStTitle', ''), subtitle: val('genStSub', ''),
+        bottomMm: numv('genLampBottom', 250), topMm: numv('genLampTop', 180), heightMm: numv('genLampHeight', 200), wallMm: numv('genLampWall', 2),
+        holeMm: numv('genLampHole', 11), dropMm: numv('genLampDrop', 25), piece: val('genLampPiece', 'all'), bedX: bwGenPrinterBed().x, bedY: bwGenPrinterBed().y
       };
     }
     return {};
@@ -424,7 +455,26 @@ var BWMapsUI = window.BWMapsUI = (function () {
     }
   }
 
+  // Swap the plaque and lampshade fields, and list the pieces this shade needs.
+  function syncLamp(id, result) {
+    const lamp = id === 'stars' && result && result.lamp;
+    document.querySelectorAll('[data-st]').forEach(el => { el.style.display = (el.dataset.st === 'lamp') === !!lamp ? '' : 'none'; });
+    if ($('genLampRow')) $('genLampRow').style.display = lamp ? 'flex' : 'none';
+    if (id === 'stars') {
+      if ($('genLaserActions')) $('genLaserActions').style.display = lamp ? 'none' : 'flex';
+      if ($('genSendLaserBtn')) $('genSendLaserBtn').style.display = lamp ? 'none' : 'block';
+    }
+    const sel = $('genLampPiece');
+    if (!lamp || !sel) return;
+    const ids = ['all'].concat(lamp.pieces);
+    if (Array.from(sel.options).map(o => o.value).join() !== ids.join()) {
+      sel.innerHTML = ids.map(v => '<option value="' + v + '">' + (v === 'all' ? 'Whole lampshade (preview)' : v === 'holder' ? 'Lamp holder' : 'Panel ' + v) + '</option>').join('');
+    }
+    sel.value = lamp.piece;
+  }
+
   function afterBuild(id, result) {
+    syncLamp(id, result);
     const row = $('genPartsRow');
     if (row) row.style.display = result && result.parts && result.parts.length > 1 ? 'flex' : 'none';
     const guide = $('genGuide');
@@ -447,6 +497,7 @@ var BWMapsUI = window.BWMapsUI = (function () {
       if (info.sample) return 'Showing a sample town while the streets load.';
       return info.name + ': ' + info.roads.toLocaleString() + ' streets' + (info.buildings ? ', buildings' : '') + (info.water ? ', water' : '') + (info.parks ? ', parks' : '') + ' within ' + (info.radiusM / 1000) + ' km.';
     }
+    if (result.lamp) return info.stars + ' stars. Prints as ' + info.panels + ' panels and a holder.' + (info.cut.length ? ' The ' + info.cut.join(' and ') + ' was too long and got cut short.' : '');
     if (id === 'stars') return info.stars + ' stars and ' + info.lines + ' constellation lines above the horizon at that moment.';
     return null;
   }
@@ -458,9 +509,27 @@ var BWMapsUI = window.BWMapsUI = (function () {
     const bytes = BWMaps.encode3mfParts(r.parts, name);
     await bwSaveFile(new Blob([bytes], { type: 'model/3mf' }), name + '.3mf');
   }
+  function lampSteps(i) {
+    const seams = i.panels, arms = i.arms;
+    return ['Star map lampshade', '', 'Finished size: ' + i.bottom + ' mm bottom, ' + i.top + ' mm top, ' + i.height + ' mm tall.', '',
+      'PRINT', '1. Print each panel standing up, just as the file opens. 0.2 mm layers, 3 walls, brim on. Use a dark colour. Turn supports off, even if the slicer suggests them: it is only seeing the tops of the small star holes.', '2. Print the holder flat. No supports.', '3. PETG handles bulb warmth better than PLA.', '',
+      'BUILD', 'You need ' + (seams * i.boltsPerSeam) + ' M3 nuts and bolts: ' + (seams * i.boltsPerSeam - arms) + ' at 12 mm long and ' + arms + ' at 20 mm long.',
+      '1. Stand the panels in number order, tabs inside, and bolt the seams loosely with the 12 mm bolts. Leave the top holes empty where the holder arms go.',
+      '2. Slide the holder forks over the seam tabs and use the 20 mm bolts there.', '3. Tighten everything.', '',
+      'SAFETY', 'Use an LED bulb only, 9 W or less. Keep the bulb at least 40 mm from every printed part.', 'Check for warmth or softening after the first hour. Unplug the lamp before swapping the shade.', ''].join('\r\n');
+  }
+  async function downloadLamp() {
+    const r = typeof BW_GEN !== 'undefined' ? BW_GEN.result : null;
+    if (!r || !r.lamp) return;
+    const files = {};
+    r.lamp.pieces.forEach(id => { const n = id === 'holder' ? 'lamp-holder' : 'panel-' + id; files[n + '.stl'] = new Uint8Array(BWMesh.encodeStl(r.lamp.make(id), n)); });
+    files['READ ME.txt'] = lampSteps(r.lamp.info);
+    await bwSaveFile(new Blob([BW3MF.zipStore(files)], { type: 'application/zip' }), 'bedwright-star-lampshade.zip');
+  }
   function fileBase() {
     const r = typeof BW_GEN !== 'undefined' ? BW_GEN.result : null;
     const id = (typeof BW_GEN !== 'undefined' && BW_GEN.id) || 'map';
+    if (r && r.lamp) return 'bedwright-star-lampshade-' + (r.lamp.piece === 'holder' ? 'holder' : 'panel-' + r.lamp.piece);
     const nm = r && r.info && r.info.name && !r.info.sample ? r.info.name : '';
     const slug = String(nm).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     return 'bedwright-' + id + (slug ? '-' + slug : '');
@@ -491,6 +560,16 @@ var BWMapsUI = window.BWMapsUI = (function () {
     if (!result) return false;
     const ctx = cv.getContext('2d');
     const W = cv.width, H = cv.height;
+    if (result.lamp) {
+      // The shade unrolled, lit from behind.
+      const u = result.lamp.unrolled, full = u.F * 2 * u.halfW(0), sc = Math.min((W - 8) / full, (H - 8) / u.H);
+      ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffe9a8';
+      u.holes.forEach((list, i) => list.forEach(h => {
+        ctx.beginPath(); ctx.arc((W - full * sc) / 2 + (i + 0.5) * full * sc / u.F + h.x * sc, (H + u.H * sc) / 2 - h.z * sc, Math.max(0.35, h.r * sc), 0, 7); ctx.fill();
+      }));
+      return true;
+    }
     if (result.heightPreview) {
       const hp = result.heightPreview;
       ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
@@ -554,9 +633,10 @@ var BWMapsUI = window.BWMapsUI = (function () {
     on('genCtSub', 'input', () => { S.ctSubEdited = true; });
     on('genStSub', 'input', () => { S.stSubEdited = true; });
     on('genStDate', 'change', () => { setStarTz(); autoStarSubtitle(); });
+    on('genLampFit', 'change', () => { const v = val('genLampFit', ''); if (v !== 'custom' && $('genLampHole')) $('genLampHole').value = v; });
     on('genStTz', 'change', () => { $('genStTz').dataset.set = '1'; });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 
-  return { handles, params, onOpen, afterBuild, search, download3mf, triColors, draw2d, fileBase, isBusy: id => !!S.busy[id], _state: S };
+  return { handles, params, onOpen, afterBuild, search, geocode, splitUsState, download3mf, downloadLamp, triColors, draw2d, fileBase, isBusy: id => !!S.busy[id], _state: S };
 })();

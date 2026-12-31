@@ -187,7 +187,7 @@ const BWHelper = (function () {
       say('For the Autodesk Ember, Bedwright gives you the STL and a job card. Slice it in Print Studio, hollow big models and add supports. Wear gloves and keep the room aired out.');
     } else if (/terrain|mountain|topo/.test(s)) { runTool('open_maker', { maker: 'terrain' }); say('Opened the 3D terrain map maker. Search any place or pick a state.'); }
     else if (/city|street/.test(s)) { runTool('open_maker', { maker: 'city' }); say('Opened the city street map maker.'); }
-    else if (/star|sky|night light/.test(s)) { runTool('open_maker', { maker: 'stars' }); say('Opened the star map night light maker.'); }
+    else if (/star|sky|night light|lamp/.test(s)) { runTool('open_maker', { maker: 'stars' }); say('Opened the star map night light maker.'); }
     else if (/keychain|name tag/.test(s)) { runTool('open_maker', { maker: 'keychain' }); say('Opened the keychain maker.'); }
     else if (/wifi|wi-fi|octoprint|klipper|send/.test(s)) {
       say('In step 3 on the Photo to 3D screen, open "Print over Wi-Fi", choose OctoPrint or Klipper, type the printer address and save. Then "Upload to my printer" uploads the file for review only; start it yourself at the printer dashboard.');
