@@ -96,7 +96,7 @@
   <button type="button" class="mode-tab" id="printMode" onclick="setMode('print')" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="17" height="18" rx="2"/><path d="M3.5 7.5h17"/><path d="M10 7.5v3h4v-3"/><path d="M12 10.5v2.5"/><path d="M7.5 17.5h9"/></svg><span>3D Print</span></button>
 </nav>
 
-<main id="homeSection" style="display:none">
+<main id="homeSection">
   <section class="home-hero">
     <div class="kicker"><span class="live" aria-hidden="true"></span>Free local tools · No sign-up · Runs on your phone</div>
     <h1 class="home-title">Make it <span class="grad-text">real.</span></h1>
@@ -146,7 +146,7 @@
 
 <div id="photoSection" style="display:none"></div>
 
-<div id="laserSection">
+<div id="laserSection" style="display:none;">
   <div class="sec-head"><div class="kicker">Laser</div><h2>Engrave &amp; cut anything</h2><p>Pick your laser, tap a design, get G-code. SVG and DXF for LightBurn too.</p></div>
   <div class="card" id="laserProfileCard">
     <label for="laserProfileSelect">My Laser</label>
@@ -963,7 +963,7 @@ Monitor</textarea>
 
 <div id="laserStopBar" role="region" aria-label="Laser stop"><span>Laser job is being sent. Stay with the laser.</span><button type="button" onclick="laserStop()">Stop laser</button></div>
 
-<div class="card help safety" id="laserSafety">
+<div class="card help safety" id="laserSafety" style="display:none;">
   <h3>Laser safety</h3>
   <ul>
     <li>Wear laser safety goggles rated for your laser's wavelength, and keep others and pets away.</li>
@@ -2664,7 +2664,7 @@ function drawGcodePreview(text, canvas, kind) {
       x = nx; y = ny;
     }
   }
-  if (!segs.length) { ctx.fillStyle = '#95a1b6'; ctx.font = '14px sans-serif'; ctx.fillText('No toolpath to preview', 12, 24); return; }
+  if (!segs.length) { ctx.fillStyle = kind === 'ender' ? '#95a1b6' : '#5b4a36'; ctx.font = '14px sans-serif'; ctx.fillText('No toolpath to preview', 12, 24); return; }
   let a = 1e9, b = 1e9, cc = -1e9, d = -1e9;
   segs.forEach(s => { a = Math.min(a, s[0], s[2]); cc = Math.max(cc, s[0], s[2]); b = Math.min(b, s[1], s[3]); d = Math.max(d, s[1], s[3]); });
   const sc = Math.min((W - 20) / Math.max(cc - a, 0.1), (H - 20) / Math.max(d - b, 0.1));
@@ -3011,6 +3011,12 @@ renderPrintPhotos();
 // Returns false when the hash names no tab, so other in-page links are left alone.
 function bwApplyHash(useStored) {
   const h = (location.hash || '').slice(1).toLowerCase();
+  // On startup, bring back the printer picked last time (FDM or Ember) whichever screen opens first,
+  // so tapping 3D Print later still shows it. A #ender or #ember link below overrides it.
+  if (useStored) {
+    let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
+    if (pr === 'ender' || pr === 'ember') setPrinter(pr);
+  }
   if (h === 'photo') { setMode('photo'); return true; }
   if (h === 'helper') { setMode('photo'); if (window.BWHelper) BWHelper.toggle(true); return true; }
   if (h === 'ender' || h === 'ember') { setPrinter(h); setMode('print'); return true; }
@@ -3026,11 +3032,7 @@ function bwApplyHash(useStored) {
   else if (m === 'files') setModeFiles();
   else if (m === 'designs') setMode('designs');
   else if (m === 'generators') setMode('generators');
-  else if (m === 'print') {
-    let pr = null; try { pr = localStorage.getItem('bw-printer'); } catch (_) {}
-    if (pr === 'ender' || pr === 'ember') setPrinter(pr);
-    setMode('print');
-  }
+  else if (m === 'print') setMode('print');
   else setMode('laser');
   return true;
 }

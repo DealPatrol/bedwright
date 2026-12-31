@@ -246,6 +246,17 @@ async function main() {
     assert.ok(shell.includes("if (m === 'home') { showHome(); return; }"));
   });
 
+  await test('startup: Home shows first, saved printer is restored, laser preview text stays readable', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.includes('<main id="homeSection">'), 'Home should be visible before scripts run');
+    assert.ok(html.includes('<div id="laserSection" style="display:none;">'), 'Laser should start hidden');
+    assert.ok(html.includes('id="laserSafety" style="display:none;"'), 'laser safety card should start hidden');
+    const fn = html.slice(html.indexOf('function bwApplyHash'), html.indexOf('bwApplyHash(true);'));
+    assert.ok(/if \(useStored\) \{[\s\S]*?localStorage\.getItem\('bw-printer'\)[\s\S]*?setPrinter\(pr\)/.test(fn), 'saved printer restored on every startup');
+    assert.ok(fn.indexOf("localStorage.getItem('bw-printer')") < fn.indexOf("if (h === 'ender' || h === 'ember')"), 'a #ender or #ember link still wins');
+    assert.ok(html.includes("ctx.fillStyle = kind === 'ender' ? '#95a1b6' : '#5b4a36';"));
+  });
+
   await test('service worker caches new Phase 1 assets', () => {
     const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
     ['/js/bw-profiles.js', '/js/bw-3mf.js', '/js/bw-mesh.js', '/js/bw-qr.js', '/js/bw-generators.js', '/js/bw-generators-ui.js', '/profiles/lasers.json', '/profiles/printers.json', '/profiles/materials.json']
