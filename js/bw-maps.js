@@ -805,7 +805,14 @@
     const minD = style === 'holes' ? 0.9 : 0.8;
     const starD = mag => clamp(2.6 - (mag + 1.5) * 0.3, minD, 2.6) * clamp(size / 140, 0.8, 1.6);
     const starRings = proj.stars.map(s => ({ outer: MeshLib.ccw(MeshLib.circle(s.x, s.y, starD(s.mag) / 2, s.mag < 1.5 ? 20 : 12)), holes: [] }));
-    const starsG = starRings.length ? gUnion(starRings) : [];
+    // Overlapping stars merge; tidy the joins so no hair-thin slivers are left in the mesh.
+    const tidy = groups => {
+      const C = clipperLib(), t = new C.PolyTree(), c = new C.Clipper();
+      c.AddPaths(C.Clipper.CleanPolygons(groupsToPaths(groups), 0.03 * SC), C.PolyType.ptSubject, true);
+      c.Execute(C.ClipType.ctUnion, t, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+      return treeToGroups(t);
+    };
+    const starsG = starRings.length ? tidy(gUnion(starRings)).map(g => ({ outer: g.outer, holes: [] })) : [];
     const lineW = clamp(num(p.lineW, 0.6), 0.4, 1.2);
     let linesG = proj.lines.length ? bufferLines(proj.lines.map(l => ({ pts: l, w: lineW }))) : [];
     const skyDisk = ring(MeshLib.ccw(MeshLib.circle(0, 0, Rsky, 180)));
