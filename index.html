@@ -706,6 +706,10 @@ Monitor</textarea>
       <label class="gen-check"><input type="checkbox" id="genLiInv"> Invert</label>
     </div>
 
+    <div class="gen-print" id="genPrintBox">
+      <button type="button" class="btn-print" id="genPrintBtn" onclick="bwGenPrint()" disabled>Getting the print ready…</button>
+      <p class="note" id="genPrintInfo" role="status" aria-live="polite"></p>
+    </div>
     <div class="gen-preview-row">
       <canvas id="genPreview2d" width="320" height="240"></canvas>
       <canvas id="genPreview3d" width="320" height="240"></canvas>
@@ -718,10 +722,6 @@ Monitor</textarea>
     </div>
     <div class="btn-row" id="genLampRow" style="display:none;">
       <button type="button" onclick="BWMapsUI.downloadLamp()">Download every piece (.zip)</button>
-    </div>
-    <div class="gen-print" id="genPrintBox">
-      <button type="button" class="btn-print" id="genPrintBtn" onclick="bwGenPrint()" disabled>Getting the print ready…</button>
-      <p class="note" id="genPrintInfo" role="status" aria-live="polite"></p>
     </div>
     <div class="btn-row">
       <button type="button" class="btn-secondary" onclick="bwGenDownload('stl')">Download .stl</button>
