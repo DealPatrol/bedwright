@@ -6,6 +6,7 @@
 
 importScripts('vendor/clipper.js');
 importScripts('js/bw-3mf.js');
+importScripts('js/bw-profiles.js'); // one shared start/end G-code for every print
 
 let BED_X = 220;
 let BED_Y = 220;
@@ -612,6 +613,18 @@ function packBoxes(items, bedX, bedY, gap, margin) {
   return { ok: true, placed, usedW, usedH };
 }
 
+// ---------------- Start / end G-code ----------------
+// With no profile G-code sent, use the same shared Marlin start as the app (js/bw-profiles.js):
+// heat, home at once, lift, wait for heat with screen messages, purge, print.
+function defaultPrinter(nozzleTemp, bedTemp, pick) {
+  const P = self.BWProfiles;
+  const p = P.mergePrinter({ name: PRINTER_NAME, firmware: 'marlin', bedX: BED_X, bedY: BED_Y, bedZ: BED_Z, nozzle: NOZZLE_D, filament: FILAMENT_D, nozzleTemp, bedTemp, retract: RETRACT_DIST, retractSpeed: RETRACT_FEED / 60 });
+  return pick(p, P);
+}
+function defaultStartGcode(nozzleTemp, bedTemp) {
+  return defaultPrinter(nozzleTemp, bedTemp, (p, P) => P.printerStartGcode(p));
+}
+
 // ---------------- Main Slicing Pipeline ----------------
 
 function sliceModel(rawVerts, opt) {
@@ -700,30 +713,7 @@ function sliceModel(rawVerts, opt) {
     '; Walls: ' + walls + ' | Infill: ' + infillPct + '% | Adhesion: ' + adhesion,
     '; Supports: ' + (supportMode === 'none' ? 'none' : (supportMode === 'buildplate' ? 'touching build plate' : 'everywhere') + ', overhang angle ' + supportAngle + ' deg, 15% lines, XY gap 0.7 mm, Z gap 1 layer'),
     '; Nozzle: ' + nozzleTemp + ' C | Bed: ' + bedTemp + ' C | Filament: ' + FILAMENT_D + ' mm PLA | Retraction: ' + RETRACT_DIST + ' mm'
-  ].concat(START_GCODE || [
-    'G21 ; millimeters',
-    'G90 ; absolute positioning',
-    'M82 ; absolute extrusion',
-    'M106 S0 ; fan off for first layer',
-    'M140 S' + bedTemp + ' ; start heating bed',
-    'M104 S' + nozzleTemp + ' ; start heating nozzle',
-    'M117 Homing...',
-    'G28 ; home all axes while the heaters warm up',
-    'G1 Z10 F3000 ; lift the nozzle off the bed while it heats',
-    'M117 Heating bed...',
-    'M190 S' + bedTemp + ' ; wait for bed',
-    'M117 Heating nozzle...',
-    'M109 S' + nozzleTemp + ' ; wait for nozzle',
-    'M117 Printing...',
-    'G92 E0 ; reset extruder',
-    'G1 Z2.0 F3000 ; lift Z',
-    'G1 X0.1 Y20.0 Z0.3 F5000 ; move to purge line start',
-    'G1 X0.1 Y' + Math.max(40, BED_Y - 20).toFixed(1) + ' Z0.3 F1500 E15 ; first purge line',
-    'G1 X0.4 Y' + Math.max(40, BED_Y - 20).toFixed(1) + ' Z0.3 F5000 ; step over',
-    'G1 X0.4 Y20.0 Z0.3 F1500 E30 ; second purge line',
-    'G92 E0 ; reset extruder for print',
-    'G1 Z2.0 F3000 ; lift Z'
-  ]);
+  ].concat(START_GCODE || defaultStartGcode(nozzleTemp, bedTemp));
 
   let curX = 0.4, curY = 20.0, curZ = 2.0, curE = 0.0;
   let retracted = false;
@@ -917,18 +907,7 @@ function sliceModel(rawVerts, opt) {
     }
   }
 
-  (END_GCODE || [
-    '; End G-code',
-    'G91 ; relative positioning',
-    'G1 E-' + RETRACT_DIST + ' F' + RETRACT_FEED + ' ; retract',
-    'G1 Z10 F600 ; lift nozzle',
-    'G90 ; absolute positioning',
-    'G1 X0 Y' + Math.max(10, BED_Y - 5).toFixed(1) + ' F3000 ; present print forward',
-    'M106 S0 ; fan off',
-    'M104 S0 ; hotend off',
-    'M140 S0 ; bed off',
-    'M84 ; disable steppers'
-  ]).forEach(l => gcode.push(l));
+  (END_GCODE || defaultPrinter(nozzleTemp, bedTemp, (p, P) => P.printerEndGcode(p))).forEach(l => gcode.push(l));
 
   const gcodeText = gcode.join('\n') + '\n';
   const filamentMm = curE + 30; // include purge lines

@@ -719,9 +719,13 @@ Monitor</textarea>
     <div class="btn-row" id="genLampRow" style="display:none;">
       <button type="button" onclick="BWMapsUI.downloadLamp()">Download every piece (.zip)</button>
     </div>
+    <div class="gen-print" id="genPrintBox">
+      <button type="button" class="btn-print" id="genPrintBtn" onclick="bwGenPrint()" disabled>Getting the print ready…</button>
+      <p class="note" id="genPrintInfo" role="status" aria-live="polite"></p>
+    </div>
     <div class="btn-row">
-      <button type="button" onclick="bwGenDownload('stl')">Download .stl</button>
-      <button type="button" class="btn-secondary" onclick="bwGenSendSlicer()">Send to slicer</button>
+      <button type="button" class="btn-secondary" onclick="bwGenDownload('stl')">Download .stl</button>
+      <button type="button" class="btn-secondary" onclick="bwGenSendSlicer()">Change print settings</button>
     </div>
     <div class="btn-row" id="genLaserActions">
       <button type="button" class="btn-secondary" onclick="bwGenDownload('svg')">Download .svg</button>
@@ -729,7 +733,7 @@ Monitor</textarea>
     </div>
     <button type="button" onclick="bwGenSendLaser()" id="genSendLaserBtn">Send to laser workspace</button>
     <p class="note map-credit" id="genCredit"></p>
-    <p class="note">Send to slicer opens My files with this STL on My 3D Printer. Send to laser workspace opens the same SVG in the laser importer, sized to My Laser.</p>
+    <p class="note">Print makes the file for My 3D Printer (pick it in 3D Print). Change print settings opens the slicer for quality, infill and supports. Send to laser workspace opens the same SVG in the laser importer, sized to My Laser.</p>
   </div>
 </div>
 
@@ -1655,29 +1659,9 @@ function buildNameKeychainGcode(text, len, wid, quality) {
   out.push('M205 X8 Y8 Z0.4 E5');
   out.push('M220 S100');
   out.push('M221 S100');
-  out.push('G21 ; millimeters');
-  out.push('G90 ; absolute positioning');
-  out.push('M82 ; absolute extrusion');
-  out.push('M104 S' + NK.nozzle);
-  out.push('M140 S' + NK.bed);
-  out.push('; No auto bed leveling assumed: no G29 or M420, so this is safe on a stock Ender 3 / 3 Pro.');
-  // Home while the heaters warm up, so the printer moves at once and shows real X/Y/Z instead of "?".
-  out.push('M117 Homing...');
-  out.push('G28 ; home all axes');
-  out.push('G1 Z10 F3000 ; lift the nozzle off the bed while it heats');
-  out.push('M117 Heating bed...');
-  out.push('M190 S' + NK.bed);
-  out.push('M117 Heating nozzle...');
-  out.push('M109 S' + NK.nozzle);
-  out.push('M117 Printing...');
-  out.push('G92 E0');
-  out.push('G1 Z2.0 F3000');
-  out.push('G1 X0.1 Y20 Z0.3 F5000');
-  out.push('G1 X0.1 Y200.0 Z0.3 F1500 E15');
-  out.push('G1 X0.4 Y200.0 Z0.3 F5000');
-  out.push('G1 X0.4 Y20 Z0.3 F1500 E30');
-  out.push('G92 E0');
-  out.push('G1 Z2.0 F3000');
+  // The same start every Bedwright print uses: heat, home at once, lift, wait with screen messages, purge.
+  BWProfiles.printerStartGcode(BWProfiles.mergePrinter({ name: 'Creality Ender 3', firmware: 'marlin', bedX: NK.bedX, bedY: NK.bedY, bedZ: 250, nozzle: 0.4, filament: NK.filamentD, nozzleTemp: NK.nozzle, bedTemp: NK.bed }))
+    .filter(l => !/^; (Bedwright printer profile|Firmware|Nozzle)/.test(l)).forEach(l => out.push(l));
   out.push('G1 X5 Y20 Z0.3 F5000 ; end of stock Ender 3 start G-code');
   out.push('M82 ; absolute extrusion');
   out.push('G90 ; absolute positioning');
@@ -2868,6 +2852,12 @@ async function mfLoadItem(id) {
   const it = MF.items.find(x => x.id === id); if (!it) return null;
   const copy = Object.assign({}, it);
   if (copy.kind === 'raster' && copy.blob) copy.img = await loadImageFile(copy.blob);
+  // Printer files Bedwright saved before the home-first start get it now, so every download prints cleanly.
+  if (copy.kind === 'ender-gcode' && window.BWProfiles) {
+    const src = copy.gcode || copy.text;
+    const up = BWProfiles.upgradeStart(src);
+    if (up !== src) { copy.gcode = up; copy.text = up; }
+  }
   return copy;
 }
 async function mfOpenItem(id) {

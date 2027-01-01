@@ -71,7 +71,24 @@ async function main() {
     assert.ok(at(/^G1 Z10/) > at(/^G28/) && at(/^G1 Z10/) < at(/^M190/), 'nozzle lifted off the bed while it heats');
     assert.ok(at(/^M117 Heating bed/) >= 0 && at(/^M117 Printing/) > at(/^M109/), 'printer screen says what it is doing');
     assert.ok(at(/^M109/) < at(/^G1 .*E15/), 'purge only after the nozzle is hot');
-    for (const src of [worker, html]) assert.ok(/G28[^\n]*\n[^\n]*G1 Z10 F3000[^\n]*\n[^\n]*M117 Heating bed[^\n]*\n[^\n]*M190/.test(src), 'built-in start G-code homes before waiting');
+    // One shared start: the slicer's default and the name keychain both use printerStartGcode.
+    assert.ok(worker.includes("importScripts('js/bw-profiles.js')") && worker.includes('START_GCODE || defaultStartGcode('), 'slicer default start comes from bw-profiles.js');
+    assert.ok(html.includes("BWProfiles.printerStartGcode(BWProfiles.mergePrinter({ name: 'Creality Ender 3'"), 'name keychain uses the shared start');
+  });
+
+  await test('old saved Bedwright G-code gets the home-first start; other slicers are untouched', () => {
+    const old = ['; Bedwright slicer — Creality Ender 3', 'G21', 'G90', 'M82', 'M106 S0', 'M140 S60 ; start heating bed', 'M104 S200 ; start heating nozzle', 'M190 S60 ; wait for bed', 'M109 S200 ; wait for nozzle', 'G28 ; home all axes', 'G92 E0', 'G1 Z2.0 F3000', 'G1 X0.1 Y20 Z0.3 F5000', 'G1 X10 Y10 E1 F1200'].join('\n');
+    const up = profiles.upgradeStart(old).split('\n').map(l => l.replace(/;.*$/, '').trim());
+    const at = re => up.findIndex(l => re.test(l));
+    assert.ok(at(/^G28/) < at(/^M190/) && at(/^G28/) < at(/^M109/), 'homes before waiting');
+    assert.ok(at(/^G1 Z10/) > at(/^G28/) && at(/^M117 Printing/) > at(/^M109/));
+    assert.ok(at(/^M190/) < at(/^G1 X0.1/) && at(/^M109/) < at(/^G1 X0.1/), 'still hot before the purge line');
+    assert.strictEqual(up.filter(l => /^G1 X10 Y10 E1/.test(l)).length, 1, 'print moves kept');
+    const fresh = profiles.printerStartGcode(profiles.mergePrinter({ firmware: 'marlin' }));
+    const freshFile = '; Bedwright slicer\n' + fresh.join('\n');
+    assert.strictEqual(profiles.upgradeStart(freshFile), freshFile, 'a file with the new start is left alone');
+    const cura = ';FLAVOR:Marlin\nM190 S60\nM109 S200\nG28\nG1 X10 Y10';
+    assert.strictEqual(profiles.upgradeStart(cura), cura, 'other slicers are not changed');
   });
 
   await test('custom laser overlay changes S-max and bed', () => {
@@ -652,7 +669,8 @@ async function main() {
     assert.ok(html.includes('id="generatorsMode"'));
     assert.ok(html.includes('id="generatorsSection"'));
     assert.ok(html.includes('js/bw-generators.js'));
-    assert.ok(html.includes('Send to slicer'));
+    assert.ok(html.includes('id="genPrintBtn"') && html.includes('onclick="bwGenPrint()"'), 'Make tab has the one-tap Print button');
+    assert.ok(html.includes('Change print settings'), 'slicer stays one tap away for custom settings');
   });
 
   await test('design library index is complete and every file exists', () => {
@@ -1260,6 +1278,10 @@ async function main() {
     assert.ok(!/NaN|Infinity|undefined/.test(g), 'G-code has NaN/Infinity');
     const lines = g.split('\n');
     assert.ok(!lines.some(l => /^\s*(G29|M420)(?!\d)/i.test(l.replace(/;.*$/, ''))), 'G-code has G29/M420');
+    // The printer must home before any X/Y/Z move, or a stock Ender 3 shows "?" and moves blind.
+    const firstMove = lines.findIndex(l => /^G[01]\s.*[XYZ]/.test(l.replace(/;.*$/, '')));
+    const home = lines.findIndex(l => /^G28\b/.test(l.replace(/;.*$/, '')));
+    assert.ok(home >= 0 && home < firstMove, 'G-code moves before homing (G28)');
     lines.forEach(l => {
       if (!/^G[01]\s/.test(l)) return;
       const x = /X(-?[\d.]+)/.exec(l), y = /Y(-?[\d.]+)/.exec(l), z = /Z(-?[\d.]+)/.exec(l);
@@ -1276,6 +1298,27 @@ async function main() {
     assert.ok(!err, err && err.message);
     return r.find(m => m.type === 'sliced');
   }
+
+  await test('map, star and maker prints slice to homed, in-bed G-code for an Ender 3', async () => {
+    const e3 = profiles.mergePrinter(JSON.parse(fs.readFileSync(path.join(root, 'profiles/printers.json'), 'utf8')).profiles.find(p => p.id === 'ender-3'));
+    const opt = Object.assign({ quality: 'standard', infill: 20, walls: 2, supports: 'none', adhesion: 'skirt' }, { bedX: 220, bedY: 220, bedZ: 250, printerName: e3.name, firmware: e3.firmware });
+    opt.startGcode = profiles.printerStartGcode(e3); opt.endGcode = profiles.printerEndGcode(e3);
+    const buf = fs.readFileSync(path.join(root, 'fonts/DejaVuSans-Bold.ttf'));
+    const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+    const sky = loadJson('data/sky.json');
+    const builds = [
+      generators.build('terrain', { shape: 'circle', detail: 50, sizeMm: 100, reliefMm: 12, baseMm: 3 }, {}),
+      generators.build('city', { title: 'COLE', subtitle: 'Hanceville AL', shape: 'circle', sizeMm: 150 }, { font }),
+      generators.build('stars', { sky, lat: 34.06, lon: -86.77, utcMs: Date.UTC(2026, 11, 25, 3), title: 'Our first night', style: 'holes', sizeMm: 140 }, { font }),
+      generators.build('keychain', { text: 'COLE' }, { font })
+    ];
+    for (const r of builds) {
+      const stlBuf = r.stl instanceof ArrayBuffer ? r.stl : r.stl.buffer.slice(r.stl.byteOffset, r.stl.byteOffset + r.stl.byteLength);
+      const res = await sliceOne(stlBuf, opt);
+      assert.ok(res && res.previewLayers.length > 5 && res.stats.filamentG > 1);
+      checkGcode(res.gcode);
+    }
+  });
 
   await test('30 original print models have finite closed meshes and exact, bounded STL files', () => {
     const M=require('../js/bw-mesh.js'), lib=require('../js/bw-ready-library.js');

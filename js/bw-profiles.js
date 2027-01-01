@@ -162,6 +162,40 @@
     return lines;
   }
 
+  // Old Bedwright files (saved before Jan 1, 2027) heated fully before homing, so a stock Ender 3 sat
+  // on "?" for X/Y/Z for minutes. Rewrite such a file's start so it homes first, then waits for heat.
+  // Only files Bedwright made are changed; other slicers' files are left exactly as they are.
+  function upgradeStart(gcode) {
+    if (typeof gcode !== 'string' || !/^\s*; Bedwright/.test(gcode)) return gcode;
+    const lines = gcode.split('\n');
+    const cmd = l => l.replace(/;.*$/, '').trim().split(/\s+/)[0].toUpperCase();
+    const home = lines.findIndex(l => cmd(l) === 'G28');
+    if (home < 0) return gcode;
+    const firstMove = lines.findIndex(l => /^G[01]\b/i.test(l.replace(/;.*$/, '').trim()) && /[XYZ]/i.test(l.replace(/;.*$/, '')));
+    const waits = [];
+    for (let i = 0; i < home; i++) if (cmd(lines[i]) === 'M190' || cmd(lines[i]) === 'M109') waits.push(i);
+    if (!waits.length && (firstMove < 0 || firstMove > home)) return gcode;
+    const moved = waits.map(i => lines[i].replace(/;.*$/, '').trim());
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (waits.includes(i)) {
+        // Start the heater without waiting; the wait moves to after homing.
+        out.push(moved[waits.indexOf(i)].replace(/^M190/i, 'M140').replace(/^M109/i, 'M104') + ' ; start heating');
+        continue;
+      }
+      if (i === home) {
+        out.push('M117 Homing...', lines[i], 'G1 Z10 F3000 ; lift the nozzle off the bed while it heats');
+        moved.sort((a, b) => (/^M190/i.test(a) ? 0 : 1) - (/^M190/i.test(b) ? 0 : 1)).forEach(w => {
+          out.push(/^M190/i.test(w) ? 'M117 Heating bed...' : 'M117 Heating nozzle...', w + ' ; wait');
+        });
+        out.push('M117 Printing...');
+        continue;
+      }
+      out.push(lines[i]);
+    }
+    return out.join('\n');
+  }
+
   function printerEndGcode(p) {
     const yPark = Math.max(10, p.bedY - 5);
     if (p.firmware === 'klipper' || p.firmware === 'bambu') {
@@ -311,6 +345,7 @@
     laserStartGcode,
     printerStartGcode,
     printerEndGcode,
+    upgradeStart,
     loadAll,
     loadFromObjects,
     persist,

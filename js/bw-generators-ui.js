@@ -167,6 +167,7 @@ function bwGenBedNote(result) {
 
 async function bwGenRebuild() {
   if (!BW_GEN.id || !window.BWGenerators) return;
+  bwGenPrintReset();
   bwGenSetStatus('Building ' + BW_GEN.id + '…', 'busy');
   try {
     const font = await bwGenEnsureFont();
@@ -187,9 +188,11 @@ async function bwGenRebuild() {
       dims.className = 'stl-dims' + (note.warn ? ' stl-warn-box' : '');
     }
     bwGenDrawPreview();
-    bwGenSetStatus(note.warn ? ((mapInfo ? mapInfo + ' ' : '') + note.text) : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles. Download or send it into the slicer' + (result.laser ? ' or laser workspace.' : '.')), note.warn ? 'warn' : '');
+    bwGenSetStatus(note.warn ? ((mapInfo ? mapInfo + ' ' : '') + note.text) : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles.'), note.warn ? 'warn' : '');
+    bwGenSchedulePrint(result, note.warn);
   } catch (e) {
     BW_GEN.result = null;
+    bwGenPrintReset();
     bwGenSetStatus(e.message || String(e), 'err');
   }
 }
@@ -393,6 +396,126 @@ async function bwGenSendLaser() {
   if (typeof mfRebuild === 'function') mfRebuild();
   document.getElementById('mfEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (typeof bwToast === 'function') bwToast('Loaded the generator SVG into the laser workspace.');
+}
+
+// ---------- One-tap Print: pick a maker, type the words, press Print ----------
+// The print file is sliced in the background as soon as the model is built, so the Print tap
+// saves it straight away (iPhone only lets a tap open the save sheet, not a finished timer).
+const BW_GEN_PRINT = { result: null, gcode: null, fileName: '', stats: null, worker: null, timer: null, pct: 0, error: '', state: 'idle' };
+
+function bwGenPrinterProfile() {
+  return (typeof bwPrinterProfile === 'function') ? bwPrinterProfile() : { id: 'ender-3', name: 'Creality Ender 3', firmware: 'marlin', bedX: 220, bedY: 220, bedZ: 250 };
+}
+function bwGenPrintName() {
+  const meta = (BWGenerators.CATALOG || []).find(c => c.id === BW_GEN.id) || {};
+  const base = (window.BWMapsUI && BWMapsUI.handles(BW_GEN.id)) ? BWMapsUI.fileBase() : 'bedwright-' + (BW_GEN.id || 'print');
+  return { name: meta.name || 'Print', base };
+}
+function bwGenPrintReset() {
+  const P = BW_GEN_PRINT;
+  clearTimeout(P.timer); P.timer = null;
+  if (P.worker) { try { P.worker.terminate(); } catch (_) {} P.worker = null; }
+  P.result = null; P.gcode = null; P.stats = null; P.pct = 0; P.error = ''; P.state = 'idle';
+  bwGenPrintRender();
+}
+function bwGenPrintKind(result) {
+  const printer = bwGenPrinterProfile();
+  if (!result || result.print === false) return 'none';
+  if (result.lamp && result.lamp.piece === 'all') return 'lamp';
+  if (printer.firmware === 'bambu') return 'bambu';
+  return 'gcode';
+}
+function bwGenSchedulePrint(result, tooBig) {
+  const P = BW_GEN_PRINT;
+  P.result = result;
+  const kind = bwGenPrintKind(result);
+  if (kind !== 'gcode') { P.state = kind; bwGenPrintRender(); return; }
+  if (tooBig) { P.state = 'toobig'; bwGenPrintRender(); return; }
+  P.state = 'waiting';
+  bwGenPrintRender();
+  // Wait until the words stop changing before slicing.
+  P.timer = setTimeout(() => bwGenSlicePrint(result), 900);
+}
+function bwGenSliceOpt(result) {
+  const lamp = !!result.lamp;
+  const base = { name: bwGenPrintName().name, scalePct: 100, rotX: 0, rotY: 0, rotZ: 0, quality: 'standard', infill: 20, walls: lamp ? 3 : 2, adhesion: lamp ? 'brim' : 'skirt', supports: 'none' };
+  return (typeof bwSliceOpt === 'function') ? bwSliceOpt(base) : Object.assign(base, { nozzleTemp: 200, bedTemp: 60 });
+}
+function bwGenSlicePrint(result) {
+  const P = BW_GEN_PRINT;
+  if (P.result !== result || !result.stl) return;
+  const opt = bwGenSliceOpt(result);
+  const w = new Worker('stl-slicer-worker.js');
+  P.worker = w; P.state = 'slicing'; P.pct = 0; bwGenPrintRender();
+  const done = (err, m) => {
+    if (P.worker !== w) return;
+    try { w.terminate(); } catch (_) {}
+    P.worker = null;
+    if (err) { P.state = 'error'; P.error = err; bwGenPrintRender(); return; }
+    const printer = bwGenPrinterProfile();
+    P.gcode = m.gcode; P.stats = m.stats; P.state = 'ready';
+    P.fileName = (printer.id || 'printer') + '-' + bwGenPrintName().base.replace(/^bedwright-/, '') + '.gcode';
+    bwGenPrintRender();
+  };
+  w.onerror = e => done((e && e.message) || 'the slicer stopped');
+  w.onmessage = ev => {
+    const m = ev.data || {};
+    if (m.type === 'progress') { P.pct = Math.round(m.pct || 0); bwGenPrintRender(); }
+    else if (m.type === 'parsed') { if (m.outOfBounds) done('the model does not fit the printer bed'); else w.postMessage({ cmd: 'slice', opt }); }
+    else if (m.type === 'sliced') { if (!m.gcode || !m.previewLayers || !m.previewLayers.length) done('slicing made no layers'); else done(null, m); }
+    else if (m.type === 'error') done(m.message);
+  };
+  const src = result.stl instanceof ArrayBuffer ? result.stl : result.stl.buffer.slice(result.stl.byteOffset, result.stl.byteOffset + result.stl.byteLength);
+  const copy = src.slice(0);
+  w.postMessage({ cmd: 'parse', buffer: copy, opt, name: bwGenPrintName().name }, [copy]);
+}
+function bwGenFmtTime(sec) {
+  const m = Math.round((sec || 0) / 60);
+  return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+}
+function bwGenPrintRender() {
+  const btn = document.getElementById('genPrintBtn');
+  const info = document.getElementById('genPrintInfo');
+  if (!btn || !info) return;
+  const P = BW_GEN_PRINT, printer = bwGenPrinterProfile(), short = printer.name || 'my printer';
+  let label = 'Print on ' + short, text = '', disabled = false;
+  if (P.state === 'idle' || P.state === 'waiting' || P.state === 'slicing') {
+    disabled = true;
+    label = P.state === 'slicing' ? 'Getting the print ready… ' + P.pct + '%' : 'Getting the print ready…';
+    text = 'Bedwright is making the print file for ' + short + '. Keep typing if you want; it starts again when you stop.';
+  } else if (P.state === 'ready') {
+    const s = P.stats || {};
+    text = 'Ready for ' + short + ': about ' + bwGenFmtTime(s.timeSec) + ', ' + (s.filamentG || 0) + ' g of PLA, ' + (s.layers || 0) + ' layers. Print saves the file; put it on the printer’s memory card and pick it on the printer screen.';
+  } else if (P.state === 'bambu') {
+    label = 'Print on ' + short + ' (file for Bambu Studio)';
+    text = 'Bambu printers print from Bambu Studio, so Print saves the model for it.';
+  } else if (P.state === 'lamp') {
+    label = 'Save every lampshade piece';
+    text = 'Print saves a .zip with each panel and the holder, plus printing steps.';
+  } else if (P.state === 'toobig') {
+    disabled = true; label = 'Too big for ' + short;
+    text = 'Make it smaller above, or pick a bigger printer in 3D Print.';
+  } else if (P.state === 'none') {
+    disabled = true; label = 'Laser only';
+    text = 'This maker makes a laser file. Use the laser buttons below.';
+  } else if (P.state === 'error') {
+    text = 'Could not make the print file (' + P.error + '). Tap Print to try again, or use Download .stl below with your own slicer.';
+  }
+  btn.textContent = label;
+  btn.disabled = disabled;
+  info.textContent = text;
+}
+async function bwGenPrint() {
+  const P = BW_GEN_PRINT, r = BW_GEN.result;
+  if (!r) { if (typeof bwToast === 'function') bwToast('Pick a print first.', true); return; }
+  if (P.state === 'lamp') return BWMapsUI.downloadLamp();
+  if (P.state === 'bambu') return bwGenDownload('stl');
+  if (P.state === 'error') { bwGenSchedulePrint(r, false); return; }
+  if (P.state !== 'ready' || !P.gcode) return;
+  const how = await bwSaveFile(P.gcode, P.fileName);
+  if (how === 'cancelled') return;
+  const printer = bwGenPrinterProfile();
+  if (typeof bwToast === 'function') bwToast((how === 'shared' ? 'Save ' : 'Saved ') + P.fileName + '. Copy it to the ' + (printer.name || 'printer') + ' memory card and start it from the printer screen.');
 }
 
 function bwGenReadImage(file, dest) {
