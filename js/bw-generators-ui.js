@@ -140,18 +140,19 @@ function bwGenBedNote(result) {
   const d = result.depthMm || result.bounds.d;
   const h = result.heightMm || result.bounds.h;
   const lines = [];
+  let printerWarn = false;
   lines.push('Model ' + w.toFixed(1) + ' × ' + d.toFixed(1) + ' × ' + h.toFixed(1) + ' mm.');
   let warn = false;
   if (result.print !== false) {
     const fit = BWMesh.fitOnBed(w, d, printer.x, printer.y);
     const tall = h > printer.z + 0.01;
     if (!fit.fits || tall) {
-      warn = true;
+      warn = true; printerWarn = true;
       lines.push('Too large for ' + printer.name + ' (' + printer.x + ' × ' + printer.y + ' × ' + printer.z + ' mm).');
     } else lines.push('Fits ' + printer.name + ' bed (' + printer.x + ' × ' + printer.y + ' mm).');
   }
   if (result.lamp && result.lamp.piece === 'all') {
-    if (result.lamp.tooBig.length) { warn = true; lines.push(...result.lamp.tooBig); }
+    if (result.lamp.tooBig.length) { warn = true; printerWarn = true; lines.push(...result.lamp.tooBig); }
     else lines.push('Every piece fits ' + printer.name + '.');
   }
   if (result.laser) {
@@ -162,7 +163,7 @@ function bwGenBedNote(result) {
       lines.push('Laser sheet ' + lw.toFixed(1) + ' × ' + lh.toFixed(1) + ' mm is larger than ' + laser.name + ' (' + laser.x + ' × ' + laser.y + ' mm).');
     } else lines.push('Laser file fits ' + laser.name + ' (' + laser.x + ' × ' + laser.y + ' mm).');
   }
-  return { text: lines.join(' '), warn };
+  return { text: lines.join(' '), warn, printerWarn };
 }
 
 async function bwGenRebuild() {
@@ -189,7 +190,8 @@ async function bwGenRebuild() {
     }
     bwGenDrawPreview();
     bwGenSetStatus(note.warn ? ((mapInfo ? mapInfo + ' ' : '') + note.text) : ((mapInfo ? mapInfo + ' ' : '') + 'Ready: ' + result.triCount.toLocaleString() + ' triangles.'), note.warn ? 'warn' : '');
-    bwGenSchedulePrint(result, note.warn);
+    // Only the printer's own fit decides Print; a laser sheet that is too big does not.
+    bwGenSchedulePrint(result, note.printerWarn);
   } catch (e) {
     BW_GEN.result = null;
     bwGenPrintReset();
