@@ -60,6 +60,20 @@ async function main() {
     assert.ok(kstart.some(l => /G28/.test(l)));
   });
 
+  await test('Ender 3 start G-code homes while heating, so the screen never sits on "?"', () => {
+    const e3 = profiles.mergePrinter(JSON.parse(fs.readFileSync(path.join(root, 'profiles/printers.json'), 'utf8')).profiles.find(p => p.id === 'ender-3'));
+    const worker = fs.readFileSync(path.join(root, 'stl-slicer-worker.js'), 'utf8');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const lines = profiles.printerStartGcode(e3).map(l => l.replace(/;.*$/, '').trim()).filter(Boolean);
+    const at = re => lines.findIndex(l => re.test(l));
+    assert.ok(at(/^M104/) < at(/^G28/) && at(/^M140/) < at(/^G28/), 'heaters start before homing');
+    assert.ok(at(/^G28/) < at(/^M190/) && at(/^G28/) < at(/^M109/), 'homing happens before waiting for heat');
+    assert.ok(at(/^G1 Z10/) > at(/^G28/) && at(/^G1 Z10/) < at(/^M190/), 'nozzle lifted off the bed while it heats');
+    assert.ok(at(/^M117 Heating bed/) >= 0 && at(/^M117 Printing/) > at(/^M109/), 'printer screen says what it is doing');
+    assert.ok(at(/^M109/) < at(/^G1 .*E15/), 'purge only after the nozzle is hot');
+    for (const src of [worker, html]) assert.ok(/G28[^\n]*\n[^\n]*G1 Z10 F3000[^\n]*\n[^\n]*M117 Heating bed[^\n]*\n[^\n]*M190/.test(src), 'built-in start G-code homes before waiting');
+  });
+
   await test('custom laser overlay changes S-max and bed', () => {
     profiles.setLaserId('generic-grbl');
     const p = profiles.saveLaserCustom({ workX: 500, workY: 300, sMax: 255, laserMode: 'M3', wattage: 40 });
