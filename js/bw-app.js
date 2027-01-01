@@ -53,6 +53,8 @@ function bwInvalidatePrintResults() {
     if (OT_PRINT.model && typeof bwOnReadyPrintTap === 'function') bwOnReadyPrintTap(OT_PRINT.model);
   }
   if (typeof STL_STATE !== 'undefined' && STL_STATE.meta && typeof stlApplyTransform === 'function') stlApplyTransform();
+  // The Make tab's ready-to-print file is for one printer; rebuild it for the new one.
+  if (typeof BW_GEN !== 'undefined' && BW_GEN.id && BW_GEN.result && typeof bwGenRebuild === 'function') bwGenRebuild();
 }
 
 function bwFillSelect(sel, profiles, currentId) {

@@ -525,6 +525,11 @@ canvas.preview { width: 100%; max-width: 360px; display: block; margin: 10px aut
 .gen-check input { width: 20px; }
 .bw-check { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; margin: 10px 0; }
 @media (max-width: 520px) { .gen-preview-row { grid-template-columns: 1fr; } }
+/* One-tap Print on the Make tab: the main action, big and first */
+.gen-print { margin: 12px 0 10px; padding: 12px; border-radius: var(--r-sm); background: rgba(34, 228, 255, .06); border: 1px solid rgba(34, 228, 255, .28); }
+.btn-print { width: 100%; min-height: 56px; font-size: 18px; box-shadow: var(--glow); }
+.btn-print:disabled { opacity: .7; filter: none; box-shadow: none; background: var(--s3); color: var(--muted); }
+.gen-print .note { margin: 8px 0 0; }
 
 /* Map prints promo + generator bits */
 .map-promo { border-radius: 24px; padding: 16px; margin-bottom: 14px; background: radial-gradient(500px 220px at 0% 0%, rgba(61, 255, 194, .14), transparent 60%), var(--s1); border: 1px solid var(--line); }
